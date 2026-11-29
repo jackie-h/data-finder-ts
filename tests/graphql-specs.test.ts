@@ -14,17 +14,17 @@ import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
 import { csvTable, financeTables, startGraphQLServer, type GraphQLTable } from './csv-graphql-server';
 import { runExpectation, type SpecCase } from './spec-harness';
-import { SPEC_GROUPS as COMPANIES } from './specs/cases/companies';
-import { SPEC_GROUPS as COMPANIES_SCALAR } from './specs/cases/companies-scalar';
-import { SPEC_GROUPS as DIAMOND } from './specs/cases/diamond';
-import { SPEC_GROUPS as EMBEDDED } from './specs/cases/embedded';
-import { SPEC_GROUPS as FINANCE } from './specs/cases/finance';
-import { SPEC_GROUPS as FINANCE_GROUP_BY } from './specs/cases/finance-group-by';
-import { SPEC_GROUPS as FINANCE_NUMERIC } from './specs/cases/finance-numeric';
-import { SPEC_GROUPS as NULL_END } from './specs/cases/null-end-milestoning';
-import { SPEC_GROUPS as ORGCHART } from './specs/cases/orgchart';
-import { SPEC_GROUPS as ORGCHART_INHERITANCE } from './specs/cases/orgchart-inheritance';
-import { SPEC_GROUPS as POSITIONS } from './specs/cases/positions';
+import { SPEC_GROUPS as COMPANIES } from './generated_specs/cases/companies';
+import { SPEC_GROUPS as COMPANIES_SCALAR } from './generated_specs/cases/companies-scalar';
+import { SPEC_GROUPS as DIAMOND } from './generated_specs/cases/diamond';
+import { SPEC_GROUPS as EMBEDDED } from './generated_specs/cases/embedded';
+import { SPEC_GROUPS as FINANCE } from './generated_specs/cases/finance';
+import { SPEC_GROUPS as FINANCE_GROUP_BY } from './generated_specs/cases/finance-group-by';
+import { SPEC_GROUPS as FINANCE_NUMERIC } from './generated_specs/cases/finance-numeric';
+import { SPEC_GROUPS as NULL_END } from './generated_specs/cases/null-end-milestoning';
+import { SPEC_GROUPS as ORGCHART } from './generated_specs/cases/orgchart';
+import { SPEC_GROUPS as ORGCHART_INHERITANCE } from './generated_specs/cases/orgchart-inheritance';
+import { SPEC_GROUPS as POSITIONS } from './generated_specs/cases/positions';
 
 const FILTER_CONVENTION = new GraphQLFilterConvention('where', 'order_by', 'limit');
 
