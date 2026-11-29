@@ -15,5 +15,5 @@
       "@model/*": ["./src/model/*"]
     }
   },
-  "include": ["src/**/*", "tests/**/*", "example/generated/**/*", "tests/generated_dual_assoc/**/*"]
+  "include": ["src/**/*", "tests/**/*", "tests/generated_dual_assoc/**/*"]
 }

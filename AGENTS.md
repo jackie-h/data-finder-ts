@@ -23,10 +23,7 @@ uv sync                                               # install Python deps (fir
 
 npm test                                              # run all tests
 npm run build                                         # tsc type-check
-npx vitest run tests/duckdb.test.ts                   # run a single test file
-
-# Regenerate TypeScript finders from programmatic mappings
-npm run generate
+npx vitest run tests/having.test.ts                   # run a single test file
 
 # Regenerate TypeScript finders from all the example mappings of data-finder-specs
 npm run generate:examples
@@ -47,7 +44,7 @@ npm run test:spark
 npm run check:dialects:specs
 ```
 
-Finder output (`example/generated/`, `tests/generated_examples/`, `tests/generated_graphql/`) is gitignored and must be regenerated before running tests on a fresh clone. `tests/generated_specs/` (the spec tests) is gitignored too: `npm test` and `npm run test:spark` generate it first (`npm run generate:specs`), and CI generates it before the type-check. Only the TPC-BiH cases, which need a checkout of the Python repository to generate, are committed (`tests/specs/`).
+Finder output (`tests/generated_examples/`, `tests/generated_graphql/`) is gitignored and must be regenerated before running tests on a fresh clone. `tests/generated_specs/` (the spec tests) is gitignored too: `npm test` and `npm run test:spark` generate it first (`npm run generate:specs`), and CI generates it before the type-check. Only the TPC-BiH cases, which need a checkout of the Python repository to generate, are committed (`tests/specs/`).
 
 ## Architecture
 
@@ -85,17 +82,13 @@ Key generator behaviours:
 
 `GraphQLConnect` pushes filters, sorts and limits to the server using the endpoint's `GraphQLFilterConvention`, and expands to-many relations (a `[]` in the field path) into rows. It never compensates on the client: what it can't push or compute throws `GraphQLPushdownError` / `GraphQLUnsupportedError`. `graphql_generator.py` renders `graphql_finder_template.txt` for each `GraphQLClassMapping`; it reuses the helpers in `datafinder_graphql.generator`.
 
-### Two generation paths
+### Finders are generated from the markdown mappings
 
-| Script | Mapping source | Output |
-|---|---|---|
-| `example/generate.py` | `example/mappings.py` (Python objects) | `example/generated/` |
-| `example/generate_examples.py` | `data-finder-specs` markdown mappings (PyPI) | `tests/generated_examples/<name>/` |
+The finders the tests use are generated from the `data-finder-specs` markdown mappings (`example/generate_examples.py` → `tests/generated_examples/<name>/`, and `example/generate_graphql_examples.py` for GraphQL), the same mappings the specs are written against. There is no separate path from Python mapping objects: the generator takes a `Mapping` however it was built, and the markdown loaders build it. The one hand-built `Mapping` is `example/generate_dual_assoc.py` (a regression for two associations to one class, which no spec mapping has).
 
 ### Tests (`tests/`)
 
 - `duckdb-runner.ts` — `DuckDbRunner implements QueryRunner` using `@duckdb/node-api`; row retrieval via `result.getChunk(i).getRows()`.
-- `duckdb.test.ts` — tests against `example/generated/` finders; CSV fixtures resolved at runtime from `data-finder-specs` (`specsDir()` in `spec-harness.ts`).
 - `generated_specs/*.test.ts` — **generated, not committed** by `scripts/generate_spec_tests.py` (`npm run generate:specs`) from the specs of `data-finder-specs`, one file per suite, so every spec has a TypeScript equivalent (the JSON query tree translated to a finder query, and nothing else: what the spec expects is read from its files when the test runs, by `spec-files.ts` as Python's `spec_files` does: the columns and values of the typed CSV, the full SQL of the `.duckdb.sql` file, which is the SQL the finder writes before an engine adapts it, so it is compared with `toSql('postgres')`, and the skips and `approximate` of the JSON). A spec of a feature the port does not have yet is generated whole and skipped by the `UNPORTED` list of the generator. Don't edit by hand; they are made again each time. The tables are made by `spec-suites.ts` from each suite's `schema.sql` and `suite.json`, the runner is in `spec-harness.ts`. Only deviation: `strip`/`lstrip`/`rstrip` result labels follow the TS names (`Trim Name`, …).
 - `generated_specs/cases/*.ts` — the generated queries and their expectations, shared by the DuckDB tests (`generated_specs/*.test.ts`) and the GraphQL tests. Each group is a `SpecCase[]`; `SPEC_GROUPS` names the finder it runs on.
 - `graphql-specs.test.ts` — runs those same cases against `GraphQLConnect` and `csv-graphql-server.ts` (a mock server seeded from the example CSVs, supporting `where`/`order_by`/`limit`/`asOf`/`businessDate`, and the dates a nested relation is given), using the finders in `tests/generated_graphql/`. Strict mode: a case with `skipGraphql` (from Python's `skip_backends`) is skipped, as is one that needs client-side computation (`GraphQLClientComputationError`: aggregates, scalar/window functions, group by). Anything else the server can't do is a failure.
@@ -103,7 +96,7 @@ Key generator behaviours:
 - `generated_specs/spark/*.test.ts` — **generated** with `generated_specs/` for every suite (as the Python project runs every suite on Spark; a spec that does not apply to Spark says so in the `skip` of its JSON, which the cases carry as `skipSpark`): the same cases against a local Spark over Spark Connect (gRPC) with the Databricks SQL, no SQL fragments checked. `spark-runner.ts` is the `QueryRunner` (the `ts-spark-connector` client) and `SparkSeedTarget`, which loads the suite of `spec-suites.ts` into Spark (the DDL of its `schema.sql` as Spark spells it, the CSV read by the server). `scripts/spark-connect.sh` starts the server with the Spark that PySpark ships (`uv sync --extra spark`, Java 17, the Connect jar is fetched from Maven the first time). They are excluded from `npm test` and run by `npm run test:spark`.
 - Other `*.test.ts` — hand-written tests against `tests/generated_examples/` finders; most seed data via `INSERT` statements.
 
-`tsconfig.json` includes `example/generated/**/*`; `tests/**/*` already covers `tests/generated_examples/`.
+`tests/**/*` in `tsconfig.json` covers `tests/generated_examples/`.
 
 ### ER diagram viewer (`er-diagram/`)
 

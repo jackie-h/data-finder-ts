@@ -26,9 +26,6 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Generate TypeScript finders (programmatic)
-        run: npm run generate
-
       - name: Generate TypeScript finders (dual association)
         run: npm run generate:dual-assoc
 

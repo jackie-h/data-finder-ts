@@ -26,7 +26,6 @@ uv sync       # install Python generator dependencies
 Generated files are gitignored — regenerate before running tests on a fresh clone.
 
 ```bash
-npm run generate           # from programmatic mappings (example/mappings.py) → example/generated/
 npm run generate:examples  # from all the example mappings of data-finder-specs → tests/generated_examples/
 ```
 
