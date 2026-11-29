@@ -500,7 +500,7 @@ describe('DateAttribute diff operations (SQL)', () => {
     const { ContractualPositionFinder } = await import('./generated_examples/finance/ContractualPositionFinder');
     const cpf = new ContractualPositionFinder();
     const sql = cpf.findAll(null, null, [cpf.businessDate().diffDays(new Date('2024-01-01'))]).toSql('duckdb');
-    expect(sql).toContain("(CAST('2024-01-01 00:00:00' AS DATE) - CAST(");
+    expect(sql).toContain("EXTRACT(DAY FROM (CAST(CAST('2024-01-01 00:00:00' AS DATE) AS TIMESTAMP) - CAST(CAST(");
     expect(sql).not.toContain('DATE_DIFF');
   });
 

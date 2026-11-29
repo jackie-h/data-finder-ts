@@ -63,7 +63,7 @@ describe('comparing an attribute with another attribute', () => {
 
 // the SQL the generator writes is Postgres SQL: a difference is EXTRACT, DATE_TRUNC and CAST, and not DuckDB's DATE_DIFF
 const DATE_DIFFS = {
-  diffDays: '(CAST(t0.B AS DATE) - CAST(t0.A AS DATE))',
+  diffDays: 'EXTRACT(DAY FROM (CAST(CAST(t0.B AS DATE) AS TIMESTAMP) - CAST(CAST(t0.A AS DATE) AS TIMESTAMP)))',
   diffMonths: '((EXTRACT(YEAR FROM CAST(t0.B AS DATE)) - EXTRACT(YEAR FROM CAST(t0.A AS DATE))) * 12 + '
     + 'EXTRACT(MONTH FROM CAST(t0.B AS DATE)) - EXTRACT(MONTH FROM CAST(t0.A AS DATE)))',
   diffYears: '(EXTRACT(YEAR FROM CAST(t0.B AS DATE)) - EXTRACT(YEAR FROM CAST(t0.A AS DATE)))',
@@ -91,6 +91,6 @@ describe('a date difference with a column', () => {
   it('a date difference with a value has the value as a date', () => {
     const { left: start } = kinds.date;
     expect(toSql(null, null, [start.diffDays(new Date('2024-06-15T00:00:00Z'))], table(), new NoOperation(), [], [], undefined, null, false, undefined, undefined, 'duckdb'))
-      .toContain("(CAST('2024-06-15 00:00:00' AS DATE) - CAST(t0.A AS DATE))");
+      .toContain("EXTRACT(DAY FROM (CAST(CAST('2024-06-15 00:00:00' AS DATE) AS TIMESTAMP) - CAST(CAST(t0.A AS DATE) AS TIMESTAMP)))");
   });
 });
