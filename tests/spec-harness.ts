@@ -1,7 +1,7 @@
 /**
  * Runs the backend-agnostic expectations from the Python `datafinder_examples_tests` package
  * (see spec.py `TestExpectation.run`) against a DuckDB-backed TypeScript finder.
- * The specs in tests/specs/ are generated from those Python specs by scripts/generate_spec_tests.py.
+ * The specs in tests/generated_specs/ are generated from those Python specs by scripts/generate_spec_tests.py.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
