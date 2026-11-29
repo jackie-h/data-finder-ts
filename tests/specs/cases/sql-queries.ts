@@ -170,14 +170,14 @@ export const SQL_QUERIES_UNIT: SpecCase<UnitFinder>[] = [
   },
   {
     name: 'a_query_is_joined_to_a_second_copy_of_itself_through_its_parent',
-    query: (f: any) => f.findAll([f.name(), f.parent().name()]).orderBy(f.id().ascending()),
+    query: f => f.findAll([f.name(), f.parent().name()]).orderBy(f.id().ascending()),
     expected: { columns: ['Name', 'Parent Name'], rows: [
         ['Root', null],
         ['Sales', 'Root'],
         ['Support', 'Root'],
         ['EMEA Sales', 'Sales'],
         ['Under Hidden', null],
-      ], sql: 'SELECT t0.name AS "Name",t1.name AS "Parent Name" FROM (SELECT t2.unit_id AS "unit_id",t2.name AS "name",t2.parent_id AS "parent_id" FROM org.units AS t2 WHERE t2.active = 1) AS t0 LEFT OUTER JOIN (SELECT t3.unit_id AS "unit_id",t3.name AS "name",t3.parent_id AS "parent_id" FROM org.units AS t3 WHERE t3.active = 1) AS t1 ON (t1.unit_id = t0.parent_id) ORDER BY t0.unit_id ASC NULLS FIRST', skipGraphql: 'The GraphQL finder does not read a mapping\'s SQL queries', skip: 'the query in FROM is numbered before the ones joined to it (the SQL of the whole spec is checked now)' },
+      ], sql: 'SELECT t0.name AS "Name",t1.name AS "Parent Name" FROM (SELECT t2.unit_id AS "unit_id",t2.name AS "name",t2.parent_id AS "parent_id" FROM org.units AS t2 WHERE t2.active = 1) AS t0 LEFT OUTER JOIN (SELECT t3.unit_id AS "unit_id",t3.name AS "name",t3.parent_id AS "parent_id" FROM org.units AS t3 WHERE t3.active = 1) AS t1 ON (t1.unit_id = t0.parent_id) ORDER BY t0.unit_id ASC NULLS FIRST', skipGraphql: 'The GraphQL finder does not read a mapping\'s SQL queries' },
   },
   {
     name: 'the_children_of_a_unit',

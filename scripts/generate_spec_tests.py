@@ -69,8 +69,6 @@ COLUMN_LABELS = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^a_query_is_joined_to_a_second_copy_of_itself_through_its_parent$',
-     'the query in FROM is numbered before the ones joined to it (the SQL of the whole spec is checked now)'),
 ]
 
 
