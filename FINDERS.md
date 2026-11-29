@@ -227,7 +227,7 @@ trades.groupBy(r => r.date.year().alias('year')).aggregate({ n: r => r.price.cou
 trades.aggregate({ total: r => r.price.sum(), average: r => r.price.sum().dividedBy(5) });            // one row for the whole result
 ```
 
-Each aggregate column must be an aggregate of the rows of its group (`sum`, `count`, `average`, `min`, `max`, ... also inside arithmetic). `groupBy` with finder attributes (`f.findAll([...]).groupBy(f.category())`) is as before; the two forms are told apart by their arguments and cannot be mixed. A step after it, such as `filter`, reads the groups' columns (a `HAVING`, written as a `WHERE` over the grouped query).
+Each aggregate column must be an aggregate of the rows of its group (`sum`, `count`, `average`, `min`, `max`, ... also inside arithmetic). `groupBy` with finder attributes (`f.findAll([...]).groupBy(f.category())`) is as before; the two forms are told apart by their arguments and cannot be mixed. A `filter` after it reads the groups' columns, and is a `HAVING` of the select that groups, written over what each column is: `totals.filter(r => r.total.gt(400))` is `GROUP BY ... HAVING SUM(price) > 400.0`. A result that is distinct, ordered, offset or limited, or that shows a window, is filtered in a `WHERE` over a select of it.
 
 `join` puts two results together, as Legend's `join`. The condition is a function of a row of each (`and` / `or` combine comparisons), and `how` is one of ANSI SQL's join types, `'inner'`, or `'left'`, `'right'` and `'full'`, the outer joins that keep the rows that find no match, with NULL for the other side's columns:
 

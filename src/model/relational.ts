@@ -1222,7 +1222,11 @@ export abstract class Equatable<T> implements Typed<T> {
 
   /** @internal */
   _compared(operator: ComparisonOperator, other: unknown): ComparisonOperation {
-    return new ComparisonOperation(this.comparisonOperand(), operator, operandOf(other));
+    // a number is a whole number or a float in Python, and here it is a number: one compared with a floating-point aggregate is a float,
+    // as `SUM(price) > 400.0` writes it, where an integer would be `> 400`
+    const kind = this instanceof AggregateOperation ? (this as unknown as { numberKind?: () => string }).numberKind?.() : undefined;
+    const constant = kind === 'double' && typeof other === 'number' && Number.isInteger(other) ? new FloatConstantOperation(other) : operandOf(other);
+    return new ComparisonOperation(this.comparisonOperand(), operator, constant);
   }
 
   /** Filter to rows where this expression equals `other`. */
