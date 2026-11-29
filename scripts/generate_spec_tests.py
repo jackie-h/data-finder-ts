@@ -69,7 +69,6 @@ COLUMN_LABELS = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^add_weeks$', 'a date moved by days, months or years is a date on every engine: the SQL casts it to DATE (data-finder #316)'),
     (r'^(aggregate_of_an_aggregate_alone_covers_every_employee|an_aggregate_of_the_reports_beside_an_aggregate_of_an_aggregate_of_them'
      r'|average_of_the_counts_of_the_reports_by_manager|join_of_the_joined_names_of_the_reports|sum_of_the_sums_of_the_reports_ids_by_manager)$',
      'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)'),

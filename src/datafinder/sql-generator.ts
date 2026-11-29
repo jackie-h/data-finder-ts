@@ -376,7 +376,9 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
   }
   if (operation instanceof DateArithmeticOperation) {
     const op = operation.isAdd ? '+' : '-';
-    return d.dateArithmetic(sqlOperationToString(operation.element, d), op, intervalString(operation.n, operation.unit));
+    const moved = `${sqlOperationToString(operation.element, d)} ${op} ${intervalString(operation.n, operation.unit)}`;
+    // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
+    return columnType(operation.element).toUpperCase() === 'DATE' ? `CAST(${moved} AS DATE)` : moved;
   }
   if (operation instanceof DateDiffOperation) {
     const other = operation.other instanceof RelationalOperationElement
@@ -1000,6 +1002,7 @@ export function columnType(element: RelationalOperationElement | Attribute): str
   if (element instanceof Alias) return columnType(element.element);
   if (element instanceof Attribute) return element.column().type;
   if (element instanceof ColumnWithJoin) return element.column.type;
+  if (element instanceof TableAliasColumn) return element.column.type; // a column of a query being written: the type of the column it is
   if (element instanceof Column) return element.type;
   if (element instanceof CountAllOperation) return 'BIGINT';
   if (element instanceof IntervalOperation) return 'INTERVAL'; // before the number kinds: it is not a number

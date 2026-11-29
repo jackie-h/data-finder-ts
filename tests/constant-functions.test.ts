@@ -51,7 +51,7 @@ describe('functions of a constant', () => {
     expect(day.firstDayOfMonth()).toBeInstanceOf(DateTruncOperation);
     expect(day.diffDays(new Date('2024-03-01'))).toBeInstanceOf(DateDiffOperation);
     expect(select(day.year(), day.firstDayOfMonth(), day.addDays(1)))
-      .toBe(`SELECT EXTRACT(YEAR FROM DATE '2024-01-31') AS "Year 2024-01-31",CAST(DATE_TRUNC('month', DATE '2024-01-31') AS DATE) AS "First Day Of Month 2024-01-31",DATE '2024-01-31' + INTERVAL '1' DAY AS "Add Days 2024-01-31" FROM t AS t0`);
+      .toBe(`SELECT EXTRACT(YEAR FROM DATE '2024-01-31') AS "Year 2024-01-31",CAST(DATE_TRUNC('month', DATE '2024-01-31') AS DATE) AS "First Day Of Month 2024-01-31",CAST(DATE '2024-01-31' + INTERVAL '1' DAY AS DATE) AS "Add Days 2024-01-31" FROM t AS t0`);
   });
 
   it('timestamps have hours, minutes and seconds', () => {

@@ -65,10 +65,10 @@ export const POSITION_DATE: SpecCase<PositionFinder>[] = [
   },
   {
     name: 'add_weeks',
-    query: (f: any) => f.findAll([f.tradeDate().addWeeks(1)], f.id().eq(1)),
+    query: f => f.findAll([f.tradeDate().addWeeks(1)], f.id().eq(1)),
     expected: { columns: ['Add Weeks Trade Date'], rows: [
         [ts('2024-03-22')],
-      ], sql: 'SELECT CAST(t0.trade_date + INTERVAL \'7\' DAY AS DATE) AS "Add Weeks Trade Date" FROM main.positions AS t0 WHERE t0.id = 1', skipGraphql: 'The GraphQL finder has no date functions beyond the parts of a date', skip: 'a date moved by days, months or years is a date on every engine: the SQL casts it to DATE (data-finder #316)' },
+      ], sql: 'SELECT CAST(t0.trade_date + INTERVAL \'7\' DAY AS DATE) AS "Add Weeks Trade Date" FROM main.positions AS t0 WHERE t0.id = 1', skipGraphql: 'The GraphQL finder has no date functions beyond the parts of a date' },
   },
   {
     name: 'add_years_one',
