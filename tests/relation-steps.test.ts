@@ -118,7 +118,7 @@ describe('join of two results', () => {
 
   it('is written as a JOIN of the two queries', () => {
     const sql = left().join(right(), (a, b) => a.a_id.eq(b.b_id), 'inner').toSql('duckdb');
-    expect(sql).toMatch(/FROM \(SELECT .* AS t4\) AS t1 INNER JOIN \(SELECT .* AS t3 WHERE t3\.id > 2\) AS t2 ON \(t1\.a_id = t2\.b_id\)\) AS t0$/);
+    expect(sql).toMatch(/FROM \(SELECT .* AS t3\) AS t1 INNER JOIN \(SELECT .* AS t4 WHERE t4\.id > 2\) AS t2 ON \(t1\.a_id = t2\.b_id\)\) AS t0$/);
   });
 
   it('has the ANSI join types', () => {

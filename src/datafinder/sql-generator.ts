@@ -1962,6 +1962,8 @@ class SQLQueryGenerator {
   }
 
   buildQueryString(): string {
+    // a query written in FROM is numbered before the ones written in the joins after it
+    const from = Array.from(this._from).filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',');
     const joins = this._join.map(j =>
       ' ' + JOIN_WORDS[j.kind] + ' JOIN ' + this._relationSql(j.target) + ' AS ' + j.target.name +
       ' ON (' + j.condition + (j.filterSql ? ' AND ' + j.filterSql : '') + ')',
@@ -1969,7 +1971,7 @@ class SQLQueryGenerator {
 
     return (this._distinct ? 'SELECT DISTINCT ' : 'SELECT ') + this._select.map(ca => sqlOperationToString(ca, this._dialect)).join(',') +
       // a relation joined on a condition is written in its JOIN, not listed in FROM because a column of it was read
-      ' FROM ' + Array.from(this._from).filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',') +
+      ' FROM ' + from +
       joins.join('') +
       this._buildWhere() +
       this._buildGroupBy() +
