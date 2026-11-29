@@ -20,12 +20,12 @@ export const PLACES_LOCATION: SpecCase<LocationFinder>[] = [
 export const PLACES_PERSON: SpecCase<PersonFinder>[] = [
   {
     name: 'a_filter_of_a_column_or_a_column_of_another_navigation',
-    query: (f: any) => f.findAll([f.name(), f.locations().filter((each: any) => each.region().name().eq('West').or(each.visits().gt(3))).place()]).orderBy(f.name().ascending()),
+    query: f => f.findAll([f.name(), f.locations().filter((each: any) => each.region().name().eq('West').or(each.visits().gt(3))).place()]).orderBy(f.name().ascending()),
     expected: { columns: ['Name', 'Locations Place'], rows: [
         ['Ann', 'New York'],
         ['Bob', 'Boston'],
         ['Cy', 'New York'],
-      ], skipGraphql: 'The GraphQL finder reads no filters of a navigation', skip: 'a filter of a navigation that reads through another navigation is read from a query of its own (data-finder #305)' },
+      ], skipGraphql: 'The GraphQL finder reads no filters of a navigation' },
   },
   {
     name: 'a_filter_of_a_filtered_navigation_holds_both_conditions',
@@ -59,14 +59,14 @@ export const PLACES_PERSON: SpecCase<PersonFinder>[] = [
   },
   {
     name: 'a_filter_whose_condition_reads_through_another_navigation',
-    query: (f: any) => { const v1 = f.locations().filter((each: any) => each.region().name().eq('East')); return f.findAll([f.name(), v1.place()]).orderBy(f.name().ascending(), v1.place().ascending()); },
+    query: f => { const v1 = f.locations().filter((each: any) => each.region().name().eq('East')); return f.findAll([f.name(), v1.place()]).orderBy(f.name().ascending(), v1.place().ascending()); },
     expected: { columns: ['Name', 'Locations Place'], rows: [
         ['Ann', 'Boston'],
         ['Ann', 'Hoboken'],
         ['Ann', 'New York'],
         ['Bob', 'Boston'],
         ['Cy', null],
-      ], sql: 'SELECT t0.name AS "Name",t1.place AS "Locations Place" FROM geo.people AS t0 LEFT OUTER JOIN (SELECT t2.person_id AS "person_id",t2.place AS "place" FROM geo.locations AS t2 LEFT OUTER JOIN geo.regions AS t3 ON (t3.id = t2.region_id) WHERE t3.name = \'East\') AS t1 ON (t0.id = t1.person_id) ORDER BY t0.name ASC NULLS FIRST, t1.place ASC NULLS FIRST', skipGraphql: 'The GraphQL finder reads no filters of a navigation', skip: 'a filter of a navigation that reads through another navigation is read from a query of its own (data-finder #305)' },
+      ], sql: 'SELECT t0.name AS "Name",t1.place AS "Locations Place" FROM geo.people AS t0 LEFT OUTER JOIN (SELECT t2.person_id AS "person_id",t2.place AS "place" FROM geo.locations AS t2 LEFT OUTER JOIN geo.regions AS t3 ON (t3.id = t2.region_id) WHERE t3.name = \'East\') AS t1 ON (t0.id = t1.person_id) ORDER BY t0.name ASC NULLS FIRST, t1.place ASC NULLS FIRST', skipGraphql: 'The GraphQL finder reads no filters of a navigation' },
   },
   {
     name: 'a_filtered_navigation_that_two_columns_read_is_one_join',
