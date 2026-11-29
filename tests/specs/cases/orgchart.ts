@@ -282,10 +282,10 @@ export const ORGCHART: SpecCase<EmployeeFinder>[] = [
 export const ORGCHART_AGGREGATE: SpecCase<EmployeeFinder>[] = [
   {
     name: 'aggregate_of_an_aggregate_alone_covers_every_employee',
-    query: (f: any) => f.findAll([f.employees().id().sum().sum()]),
+    query: f => f.findAll([f.employees().id().sum().sum()]),
     expected: { columns: ['Sum Expression'], rows: [
         [9],
-      ], skipGraphql: 'The GraphQL finder has no count() yet', skip: 'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)' },
+      ], skipGraphql: 'The GraphQL finder has no count() yet' },
   },
   {
     name: 'aggregate_over_a_to_one_association_groups_by_the_plain_columns',
@@ -298,21 +298,21 @@ export const ORGCHART_AGGREGATE: SpecCase<EmployeeFinder>[] = [
   },
   {
     name: 'an_aggregate_of_the_reports_beside_an_aggregate_of_an_aggregate_of_them',
-    query: (f: any) => f.findAll([f.manager().name(), f.employees().id().count(), f.employees().id().sum().max()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
+    query: f => f.findAll([f.manager().name(), f.employees().id().count(), f.employees().id().sum().max()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
     expected: { columns: ['Manager Name', 'Employees Id Count', 'Max Expression'], rows: [
         [null, 2, 5],
         ['Alice', 1, 4],
         ['Bob', 0, null],
-      ], skipGraphql: 'The GraphQL finder has no count() yet', skip: 'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)' },
+      ], skipGraphql: 'The GraphQL finder has no count() yet' },
   },
   {
     name: 'average_of_the_counts_of_the_reports_by_manager',
-    query: (f: any) => f.findAll([f.manager().name(), f.employees().id().count().average()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
+    query: f => f.findAll([f.manager().name(), f.employees().id().count().average()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
     expected: { columns: ['Manager Name', 'Average Expression'], rows: [
         [null, 2.0],
         ['Alice', 0.5],
         ['Bob', 0.0],
-      ], skipGraphql: 'The GraphQL finder has no count() yet', skip: 'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)' },
+      ], skipGraphql: 'The GraphQL finder has no count() yet' },
   },
   {
     name: 'count_of_reports_alone_is_still_for_each_employee',
@@ -345,20 +345,20 @@ export const ORGCHART_AGGREGATE: SpecCase<EmployeeFinder>[] = [
   },
   {
     name: 'join_of_the_joined_names_of_the_reports',
-    query: (f: any) => f.findAll([f.manager().name(), f.employees().name().join('*', [f.employees().name().ascending()]).join('-')], f.employees().exists()).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
+    query: f => f.findAll([f.manager().name(), f.employees().name().join('*', [f.employees().name().ascending()]).join('-')], f.employees().exists()).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
     expected: { columns: ['Manager Name', 'Join Expression'], rows: [
         [null, 'Bob*Carol'],
         ['Alice', 'Dave'],
-      ], skipGraphql: 'The GraphQL finder has no count() yet', skip: 'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)' },
+      ], skipGraphql: 'The GraphQL finder has no count() yet' },
   },
   {
     name: 'sum_of_the_sums_of_the_reports_ids_by_manager',
-    query: (f: any) => f.findAll([f.manager().name(), f.employees().id().sum().sum()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
+    query: f => f.findAll([f.manager().name(), f.employees().id().sum().sum()]).groupBy(f.manager().name()).orderBy(f.manager().name().ascending()),
     expected: { columns: ['Manager Name', 'Sum Expression'], rows: [
         [null, 5],
         ['Alice', 4],
         ['Bob', null],
-      ], sql: 'SELECT t1.name AS "Manager Name",SUM(t2.aggCol) AS "Sum Expression" FROM hr.employees AS t0 LEFT OUTER JOIN hr.employees AS t1 ON (t1.id = t0.manager_id) LEFT OUTER JOIN (SELECT t3.id AS "id",SUM(t4.id) AS "aggCol" FROM hr.employees AS t3 LEFT OUTER JOIN hr.employees AS t4 ON (t3.id = t4.manager_id) GROUP BY t3.id) AS t2 ON (t0.id = t2.id) GROUP BY t1.name ORDER BY t1.name ASC NULLS FIRST', skipGraphql: 'The GraphQL finder has no count() yet', skip: 'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)' },
+      ], sql: 'SELECT t1.name AS "Manager Name",SUM(t2.aggCol) AS "Sum Expression" FROM hr.employees AS t0 LEFT OUTER JOIN hr.employees AS t1 ON (t1.id = t0.manager_id) LEFT OUTER JOIN (SELECT t3.id AS "id",SUM(t4.id) AS "aggCol" FROM hr.employees AS t3 LEFT OUTER JOIN hr.employees AS t4 ON (t3.id = t4.manager_id) GROUP BY t3.id) AS t2 ON (t0.id = t2.id) GROUP BY t1.name ORDER BY t1.name ASC NULLS FIRST', skipGraphql: 'The GraphQL finder has no count() yet' },
   },
 ];
 

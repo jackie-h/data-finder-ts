@@ -331,7 +331,7 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
     // percentile interpolates, so it takes the values as floating point
     let values = sqlOperationToString(operation.element, d);
     if (operation.operator === AggregateOperator.PERCENTILE_CONT) values = `CAST(${values} AS ${d.doubleType})`;
-    return `${operation.operator}(${operation.percentile}) WITHIN GROUP (ORDER BY ${values}${d.percentileOrdering(operation.fromLargest)})`;
+    return `${operation.operator}(${operation.fraction}) WITHIN GROUP (ORDER BY ${values}${d.percentileOrdering(operation.fromLargest)})`;
   }
   if (operation instanceof AggregateOperation) {
     const fn = AGGREGATE_SQL_NAMES[operation.operator] ?? operation.operator;
@@ -896,6 +896,109 @@ function askedWithDates(query: QuerySpecification): RelationalOperationElement {
   return query.filter instanceof NoOperation ? dates : new LogicalOperation(query.filter, LogicalOperator.AND, dates);
 }
 
+const identities = new WeakMap<object, number>();
+let identityCount = 0;
+/** A number for an object that stands for it, to tell steps and aggregates apart. */
+function identityOf(object: object | undefined): number {
+  if (object === undefined) return 0;
+  const known = identities.get(object);
+  if (known !== undefined) return known;
+  identities.set(object, ++identityCount);
+  return identityCount;
+}
+
+/** What an aggregate is, to tell the same one from another: its operator and separator, and what it reads, by step and column. */
+function aggregateKey(op: unknown): string {
+  if (op instanceof AggregateOperation) {
+    return JSON.stringify(['aggregate', op.operator, op.separator, op.orderBy.map(each => aggregateKey(each.column)), aggregateKey(op.element)]);
+  }
+  if (op instanceof Attribute) return JSON.stringify(['column', identityOf(op.parent()), op.column().name]);
+  if (op instanceof ColumnWithJoin) return JSON.stringify(['column', identityOf(op.parent), op.column.name]);
+  if (op instanceof Column) return JSON.stringify(['column', 0, op.name]);
+  return JSON.stringify(['other', identityOf(op as object)]);
+}
+
+const isAggregateOfAggregate = (op: unknown): op is AggregateOperation =>
+  op instanceof AggregateOperation && op.element instanceof AggregateOperation && op.window === undefined;
+
+/** Whether `op` is a node that a copy of the tree has to go into: an expression or a sort, and not a column, a relation or a value. */
+const isTreeNode = (op: unknown): op is RelationalOperationElement | SortOperation =>
+  (op instanceof RelationalOperationElement && !(op instanceof Column || op instanceof Relation || op instanceof Attribute || op instanceof ColumnWithJoin))
+  || op instanceof SortOperation;
+
+/** A copy of `op` with `change` made to each part of it that is a node of the tree (a part that is a list, to each of its nodes). */
+function copyOf<T extends RelationalOperationElement | SortOperation>(op: T, change: (part: any) => any): T {
+  const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(op)) {
+    if (isTreeNode(value)) copied[name] = change(value);
+    else if (Array.isArray(value)) copied[name] = value.map(each => (isTreeNode(each) ? change(each) : each));
+  }
+  return copied as unknown as T;
+}
+
+/** The aggregates of an aggregate in `op`. */
+function aggregatesOfAggregates(op: unknown): AggregateOperation[] {
+  if (isAggregateOfAggregate(op)) return [op];
+  if (!isTreeNode(op)) return [];
+  const found: AggregateOperation[] = [];
+  for (const value of Object.values(op)) {
+    if (isTreeNode(value)) found.push(...aggregatesOfAggregates(value));
+    else if (Array.isArray(value)) for (const each of value) found.push(...aggregatesOfAggregates(each));
+  }
+  return found;
+}
+
+/**
+ * The aggregates of aggregates of a query, which are worked out in two steps: the inner aggregate for each row of the root, and the outer one
+ * over the groups of the query. `employees().age().sum().average()` is the average, over the groups, of each firm's sum of its employees' ages.
+ *
+ * The inner aggregates are read from a query of their own, `SELECT <key>, <the aggregates> FROM <the root> <the steps they read> GROUP BY <key>`.
+ * The root is joined to it on its key, as it is joined to any relation: the join's target is that query under a name. The outer aggregate then
+ * reads a column of the query through that step, so it is not repeated by the steps the query reads another way.
+ */
+class PerRootAggregates {
+  private alias?: TableAlias;
+  private node?: JoinTreeNodeOperation;
+  private readonly names = new Map<string, string>();   // the name each inner aggregate has in the query that reads it, by what the aggregate is
+
+  constructor(table: Relation, expressions: unknown[], asOf: [Date | null, Date | null, Date | null, Date | null]) {
+    const inner = new Map<string, AggregateOperation>();
+    for (const expression of expressions) {
+      for (const aggregate of aggregatesOfAggregates(expression)) {
+        const key = aggregateKey(aggregate.element);
+        if (!inner.has(key)) inner.set(key, aggregate.element as AggregateOperation);
+      }
+    }
+    if (inner.size === 0) return;
+    const keys = table instanceof Table ? table.columns.filter((c): c is Column => c instanceof Column && c.primaryKey) : [];
+    if (keys.length !== 1) throw new Error('An aggregate of an aggregate is read for each row of a table with one primary key column');
+    const [key] = keys;
+    [...inner.keys()].forEach((each, i) => this.names.set(each, i === 0 ? 'aggCol' : `aggCol_${i}`));
+    const selected = [new Alias(key, key.name), ...[...inner].map(([each, aggregate]) => new Alias(aggregate, this.names.get(each)!))];
+    const [businessDate, businessDateTo, processingDatetime, processingDatetimeTo] = asOf;
+    const query = buildQuerySpecification(businessDate, processingDatetime, selected, table, new NoOperation(), [], [key], undefined,
+      businessDateTo, false, undefined, undefined, processingDatetimeTo);
+    const columns = [new Column(key.name, key.type), ...[...inner].map(([each, aggregate]) => new Column(this.names.get(each)!, columnType(aggregate)))];
+    this.alias = new TableAlias(query, 'per_root', columns);
+    const join = new JoinOperation('per_root', this.alias,
+      new ComparisonOperation(key, ComparisonOperator.EQUAL, this.alias.column(key.name, key.type)), JoinKind.LEFT);
+    this.node = new JoinTreeNodeOperation(join, undefined, false, true);
+  }
+
+  /** `op` with each aggregate of an aggregate reading the inner one as a column of the step to its query. */
+  rewrite<T>(op: T): T {
+    if (this.alias === undefined) return op;
+    if (isAggregateOfAggregate(op)) {
+      const inner = op.element as AggregateOperation;
+      const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as { element: RelationalOperationElement };
+      copied.element = new ColumnWithJoin(this.alias.column(this.names.get(aggregateKey(inner))!, columnType(inner)), this.node);
+      return copied as unknown as T;
+    }
+    if (!isTreeNode(op)) return op;
+    return copyOf(op, part => this.rewrite(part)) as unknown as T;
+  }
+}
+
 /**
  * The query for the rows asked of `table`, as of the dates. The `filter` of the query is the `op` that was asked, and what the dates add to
  * it, by the milestoning of the table, is `asOf.filter`.
@@ -923,6 +1026,12 @@ function buildQuerySpecification(
     if (found !== null) milestoned = found;
   }
   const asOf = new AsOf(businessDate, businessDateTo, processingDatetime, processingDatetimeTo, milestoned);
+  // an aggregate of an aggregate reads the inner one from a query of its own, which the root is joined to
+  const perRoot = new PerRootAggregates(table, [...columns, ...(having !== undefined ? [having] : []), ...orderBy],
+    [businessDate, businessDateTo, processingDatetime, processingDatetimeTo]);
+  columns = columns.map(column => perRoot.rewrite(column));
+  having = having !== undefined ? perRoot.rewrite(having) : undefined;
+  orderBy = orderBy.map(each => perRoot.rewrite(each));
   const { joinFilters, subSelects } = deriveJoins(columns, groupBy, orderBy, op, having, asOf);
   const query = new OrderedQuerySpecification(columns, op, orderBy, groupBy, limit, table, joinFilters, distinct, offset, having, subSelects);
   query.asOf = asOf;
@@ -1455,7 +1564,7 @@ class SQLQueryGenerator {
         this._rewriteOperation(op.element), op.operator, op.displayName,
         op.window ? this._rewriteWindowSpec(op.window) : undefined,
         op.separator, op.orderBy.map(s => new SortOperation(this._rewriteOperation(s.column), s.direction, s.nullsFirst)),
-        op.percentile, op.fromLargest,
+        op.fraction, op.fromLargest,
       );
     }
     if (op instanceof CaseOperation) return new RenderedSql(this._caseSql(op));
@@ -1564,7 +1673,7 @@ class SQLQueryGenerator {
         new TableAliasColumn(colNested.column, ta), col.operator, undefined,
         col.window ? this._rewriteWindowSpec(col.window) : undefined,
         col.separator, col.orderBy.map(s => new SortOperation(this._rewriteOperation(s.column), s.direction, s.nullsFirst)),
-        col.percentile, col.fromLargest,
+        col.fraction, col.fromLargest,
       );
       this._select.push(new Alias(rewrittenAgg, alias));
     } else if (col instanceof ScalarFunctionOperation) {

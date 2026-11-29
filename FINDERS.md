@@ -435,6 +435,16 @@ text literally. The GraphQL runner cannot push a negation or a regular expressio
 
 With no `.groupBy()`, a query that selects aggregates is grouped by its other columns, as a DataFrame's `groupby(columns).agg(...)` is: `cf.findAll([cf.category(), cf.id().count()])` counts per category. A query that selects only aggregates over the root's own columns is not grouped, so the aggregate covers every row. An aggregate read through a to-many association is computed for each row of the root, as Legend does, so the root's primary key is grouped by too: `ef.findAll([ef.name(), ef.employees().id().count()])` gives each employee the count of their own reports, 0 for none. An explicit `.groupBy()` is used as given.
 
+An aggregate can be aggregated again over the groups of the query: `ef.employees().id().sum().average()` is the average, over the groups, of each employee's sum of their reports' ids (`sum`, `min`, `max`, `average`, `count`, and `join` for text: `ef.employees().name().join('*').join('-')`). The inner aggregates are worked out for each row of the root, as above, in a query grouped by the root's key that the root is joined to; the outer aggregate reads its column:
+
+```sql
+SELECT t1.name AS "Manager Name", SUM(t2.aggCol) AS "Sum Expression" FROM hr.employees AS t0
+LEFT OUTER JOIN hr.employees AS t1 ON (t1.id = t0.manager_id)
+LEFT OUTER JOIN (SELECT t3.id AS "id", SUM(t4.id) AS "aggCol" FROM hr.employees AS t3
+                 LEFT OUTER JOIN hr.employees AS t4 ON (t3.id = t4.manager_id) GROUP BY t3.id) AS t2 ON (t0.id = t2.id)
+GROUP BY t1.name
+```
+
 ## Constant columns
 
 `constant(value)` selects a fixed value next to the columns. It is named "Constant" unless `.alias()` gives it a name. A `DateOnly` is a date and any other `Date` a timestamp; a number is an integer or a float.
