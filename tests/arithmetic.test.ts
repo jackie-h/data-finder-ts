@@ -3,7 +3,6 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
 import { loadSuite } from './spec-suites';
-import { TradeFinder } from './generated_examples/finance/TradeFinder';
 import './generated_examples/finance/AccountFinder';
 import './generated_examples/finance/BranchFinder';
 import './generated_examples/finance/ContractualPositionFinder';
@@ -76,74 +75,6 @@ describe('the SQL', () => {
   });
 });
 
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new TradeFinder();
-  const AT = '2030-01-01 00:00:00';
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'finance_numeric');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  const goog = () => f.symbol().eq('GOOG');
-  const value = async (column: Parameters<typeof f.findAll>[2][number]) => {
-    const rows = await f.findAll(null, AT, [column], goog()).toRows();
-    return Number(rows[0][0]);
-  };
-
-  it('multiplies by a number', async () => {
-    const query = f.findAll(null, AT, [f.symbol(), f.price().times(2)], goog());
-    expect(query.toSql()).toContain('t0.price * 2');
-    expect(await query.toRows()).toEqual([['GOOG', 72]]);
-  });
-
-  it('adds a number', async () => { expect(await value(f.price().plus(1.5))).toBe(37.5); });
-
-  it('a number minus a column', async () => {
-    const query = f.findAll(null, AT, [constant(100).minus(f.price())], goog());
-    expect(query.toSql()).toContain('100 - t0.price');
-    expect(Number((await query.toRows())[0][0])).toBe(64);
-  });
-
-  it('divides by a number', async () => { expect(await value(f.price().dividedBy(4))).toBe(9); });
-
-  it('a number divided by a column', async () => { expect(await value(constant(72).dividedBy(f.price()))).toBe(2); });
-
-  it('one column times another, across a join', async () => {
-    expect(await value(f.price().times(f.account().id()))).toBe(36);
-  });
-
-  it('parentheses where the operators need them', async () => {
-    const query = f.findAll(null, AT, [f.price().plus(1).times(2)], goog());
-    expect(query.toSql()).toContain('(t0.price + 1) * 2');
-    expect(Number((await query.toRows())[0][0])).toBe(74);
-  });
-
-  it('no parentheses where they are not needed', async () => { expect(await value(f.price().plus(1 * 2))).toBe(38); });
-
-  it('the right side of a subtraction is parenthesised', async () => {
-    const query = f.findAll(null, AT, [f.price().minus(f.price().minus(2))], goog());
-    expect(query.toSql()).toContain('t0.price - (t0.price - 2)');
-    expect(Number((await query.toRows())[0][0])).toBe(2);
-  });
-
-  it('arithmetic on a function of a column', async () => {
-    const rows = await f.findAll(null, AT, [f.symbol(), f.price().abs().times(2)], f.symbol().eq('AAPL')).toRows();
-    expect(rows).toEqual([['AAPL', 51]]);
-  });
-
-  it('a text function to a number to arithmetic', async () => {
-    expect(await value(f.symbol().toLowerCase().length().plus(1))).toBe(5);
-  });
-
-  it('arithmetic on the length of a string', async () => { expect(await value(f.symbol().length().times(10))).toBe(40); });
-});
-
 describe('filtering on arithmetic', () => {
   let instance: DuckDBInstance;
   let conn: DuckDBConnection;
@@ -171,5 +102,12 @@ describe('filtering on arithmetic', () => {
   it('combined with another filter', async () => {
     const rows = await f.findAll([f.id()], f.name().toUpperCase().eq('DELTA LTD').or(f.id().times(1).eq(1))).orderBy(f.id().ascending()).toRows();
     expect(rows.map(r => Number(r[0]))).toEqual([1, 5]);
+  });
+});
+
+describe('a number that is not finite', () => {
+  it('is refused as an operand', () => {
+    expect(() => a.plus(Infinity)).toThrow(TypeError);
+    expect(() => a.times(NaN)).toThrow(/non-finite/);
   });
 });

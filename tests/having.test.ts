@@ -36,19 +36,3 @@ describe('having', () => {
     expect(sql.endsWith("WHERE UPPER(t0.s) LIKE '%50!%' ESCAPE '!'")).toBe(true);
   });
 });
-
-describe('having against DuckDB', () => {
-  it('keeps the groups that satisfy the condition', async () => {
-    const { DuckDBInstance } = await import('@duckdb/node-api');
-    const { registerDuckDb } = await import('./duckdb-runner');
-    const instance = await DuckDBInstance.create(':memory:');
-    const conn = await instance.connect();
-    registerDuckDb(conn);
-    await conn.run('CREATE TABLE t (a INT, s VARCHAR)');
-    await conn.run("INSERT INTO t VALUES (1,'x'),(2,'x'),(3,'y')");
-    const rows = await new FinderResult(null, null, [s, countAll()], table, new NoOperation())
-      .groupBy(s).having(countAll().gt(1)).toRows();
-    expect(rows.map(r => r.map(v => typeof v === 'bigint' ? Number(v) : v))).toEqual([['x', 2]]);
-    conn.disconnectSync(); instance.closeSync();
-  });
-});

@@ -2,12 +2,7 @@
  * With no groupBy, a query that selects aggregates is grouped by its other columns; an aggregate read through a
  * to-many association is also computed for each row of the root table. Mirrors TestImplicitGroupBy and the specs.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
-import { TradeFinder } from './generated_examples/finance/TradeFinder';
+import { describe, it, expect } from 'vitest';
 import './generated_examples/finance/AccountFinder';
 import './generated_examples/finance/BranchFinder';
 import './generated_examples/finance/ContractualPositionFinder';
@@ -97,65 +92,5 @@ describe('the SQL', () => {
   it('window functions are not grouped', () => {
     const { root, name, price } = firmAndEmployeeAges();
     expect(toSql(null, null, [name, price.rank(), price.sum()], root, new NoOperation()).endsWith('GROUP BY t0.LEGALNAME')).toBe(true);
-  });
-});
-
-describe('orgchart against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new EmployeeFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'orgchart');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  const counts = (rows: unknown[][]) => rows.map(r => r.map(v => typeof v === 'bigint' ? Number(v) : v));
-
-  it('count of reports for each employee', async () => {
-    const query = f.findAll([f.name(), f.employees().id().count()]).orderBy(f.name().ascending());
-    expect(query.toSql()).toContain('GROUP BY t0.id, t0.name');
-    expect(counts(await query.toRows())).toEqual([['Alice', 2], ['Bob', 1], ['Carol', 0], ['Dave', 0]]);
-  });
-
-  it('count of reports alone is still for each employee', async () => {
-    const query = f.findAll([f.employees().id().count()]).orderBy(f.id().ascending());
-    expect(query.toSql()).toContain('GROUP BY t0.id ORDER BY t0.id ASC');
-    expect(counts(await query.toRows())).toEqual([[2], [1], [0], [0]]);
-  });
-
-  it('an explicit groupBy is used as given', async () => {
-    const rows = await f.findAll([f.manager().name(), f.id().count()])
-      .groupBy(f.manager().name()).orderBy(f.manager().name().ascending()).toRows();
-    expect(counts(rows)).toEqual([[null, 1], ['Alice', 2], ['Bob', 1]]);
-  });
-
-  it('an aggregate over a to-one association groups by the plain columns', async () => {
-    const query = f.findAll([f.manager().name(), f.id().count()]).orderBy(f.manager().name().ascending());
-    expect(query.toSql()).toContain('GROUP BY t1.name');
-    expect(counts(await query.toRows())).toEqual([[null, 1], ['Alice', 2], ['Bob', 1]]);
-  });
-});
-
-describe('finance against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'finance_group_by');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('average price per account, grouped by the plain columns', async () => {
-    const f = new TradeFinder();
-    const query = f.findAll(null, '2030-01-01 00:00:00', [f.account().name(), f.price().average()]).orderBy(f.account().name().ascending());
-    expect(query.toSql()).toContain('GROUP BY t1.ACCT_NAME');
-    expect(await query.toRows()).toEqual([['Alpha Fund', 150], ['Beta Fund', 350], ['Gamma Fund', 500]]);
   });
 });

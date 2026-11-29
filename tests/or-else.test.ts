@@ -1,9 +1,5 @@
 /** orElse selects the value, or the default when it is NULL. Mirrors TestCoalesce (coalesce in Python) and the orgchart specs. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
+import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { Column, NoOperation, Table } from '../src/model/relational';
@@ -23,29 +19,5 @@ describe('the SQL', () => {
 
   it('a default is a string, number or boolean', () => {
     expect(() => new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', [])).orElse(new Date() as never)).toThrow(TypeError);
-  });
-});
-
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new EmployeeFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'orgchart');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('replaces a missing manager', async () => {
-    const query = f.findAll([f.name(), f.manager().name().orElse('nobody')]).orderBy(f.id().ascending());
-    expect(query.toSql()).toContain("COALESCE(t1.name, 'nobody')");
-    expect(await query.toRows()).toEqual([['Alice', 'nobody'], ['Bob', 'Alice'], ['Carol', 'Alice'], ['Dave', 'Bob']]);
-  });
-
-  it('leaves a value that is there', async () => {
-    expect(await f.findAll([f.name().orElse('nobody')], f.name().eq('Bob')).toRows()).toEqual([['Bob']]);
   });
 });

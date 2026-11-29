@@ -6,6 +6,7 @@ Guidance for coding agents (Claude Code and others) working in this repository.
 
 - **Keep in step with the Python `data-finder`** (the sibling checkout `../data-finder`): the same API and names (both `percentile` and `quantile`, for example), the same SQL, and its features ported one at a time in the order Python added them, one pull request each, tests first. A name that must differ because TypeScript cannot have it (a field and a method of one name) is the exception, and says why in a comment.
 - **Specs are full translated tests**, generated from `data-finder-specs`. A spec of a feature not yet ported is skipped through the `UNPORTED` list of `scripts/generate_spec_tests.py`, never stubbed or left out.
+- **The specs are the primary tests.** A behaviour that a query returns rows for belongs in `data-finder-specs` (and so runs here as a generated spec), not in a hand-written test that seeds DuckDB and compares rows. Hand-written tests are for what a spec cannot say: compile-time typing, errors thrown, the shape of the SQL without a database, the SQL of the other dialects, the model API, and what only TypeScript has (the query builder, the Databricks and GraphQL runners, views, timeouts).
 - **Never mention numpy or pandas** in the TypeScript code, its comments or the docs.
 - **Spark without Docker:** use `npm run test:spark`, which starts a Spark Connect server from PySpark's launcher.
 - **Each SQL dialect is in its own file** in `src/datafinder/dialects/`.

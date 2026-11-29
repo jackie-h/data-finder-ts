@@ -4,10 +4,6 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect, buildServerArgs } from '../src/datafinder/graphql-runner';
 import { clearRunner, registerRunner } from '../src/datafinder/runner';
@@ -57,54 +53,6 @@ describe('SQL rendering', () => {
   it('rejects an empty list', () => {
     expect(() => name.isIn([])).toThrow();
     expect(() => name.isNotIn([])).toThrow();
-  });
-});
-
-describe('DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await conn.run('CREATE TABLE people (id INTEGER, first_name VARCHAR)');
-    await conn.run("INSERT INTO people VALUES (1, 'John'), (2, 'Peter'), (3, 'Mary'), (4, NULL)");
-    await loadSuite(conn, 'companies');
-  });
-
-  afterAll(() => {
-    clearRunner();
-    conn.disconnectSync();
-    instance.closeSync();
-  });
-
-  const ids = async (sql: string) => (await conn.runAndReadAll(sql)).getRows().map(r => Number(r[0])).sort();
-
-  it('isIn matches the listed values', async () => {
-    expect(await ids(toSql(null, null, [id], table, name.isIn(['John', 'Peter'])))).toEqual([1, 2]);
-  });
-
-  it('isNotIn on a nullable column includes NULL', async () => {
-    expect(await ids(toSql(null, null, [id], table, name.isNotIn(['John', 'Peter'])))).toEqual([3, 4]);
-  });
-
-  it('isNotIn on a not-null column excludes NULL, as SQL does', async () => {
-    const notNull = new StringAttribute('First Name', 'first_name', 'VARCHAR', new Table('people', []), undefined, undefined, false);
-    expect(await ids(toSql(null, null, [id], table, notNull.isNotIn(['John', 'Peter'])))).toEqual([3]);
-  });
-
-  it('isIn works on integers', async () => {
-    const rows = (await conn.runAndReadAll(toSql(null, null, [name], table, id.isIn([2, 3])))).getRows();
-    expect(rows.map(r => r[0]).sort()).toEqual(['Mary', 'Peter']);
-  });
-
-  it('works through a finder', async () => {
-    const f = new CompanyFinder();
-    const rows = await f.findAll([f.name()], f.name().isIn(['Acme Corp', 'Gamma LLC'])).orderBy(f.name().ascending()).toRows();
-    expect(rows).toEqual([['Acme Corp'], ['Gamma LLC']]);
-    const rest = await f.findAll([f.name()], f.name().isNotIn(['Acme Corp', 'Acme Industries', 'Gamma LLC'])).orderBy(f.name().ascending()).toRows();
-    expect(rest).toEqual([['Beta Corp'], ['Delta Ltd']]);
   });
 });
 

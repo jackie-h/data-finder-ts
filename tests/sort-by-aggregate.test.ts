@@ -1,9 +1,5 @@
 /** A result can be ordered by an aggregate or another expression. Mirrors TestSortByAnAggregate and the Python specs. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
+import { describe, it, expect } from 'vitest';
 import { FinderResult, convertInputsAndSelect } from '../src/datafinder/runner';
 import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
@@ -53,37 +49,12 @@ describe('on a result', () => {
   });
 });
 
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new CompanyFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  const plain = (rows: unknown[][]) => rows.map(r => r.map(v => typeof v === 'bigint' ? Number(v) : v));
-
-  it('an aggregate descending then a column', async () => {
-    const query = f.findAll([f.category(), f.id().count()]).groupBy(f.category())
-      .orderBy(f.id().count().descending(), f.category().ascending());
-    expect(query.toSql()).toContain('ORDER BY COUNT(t0.id) DESC NULLS LAST, t0.category ASC NULLS FIRST');
-    expect(plain(await query.toRows())).toEqual([['Finance', 2], ['Technology', 2], ['Manufacturing', 1]]);
-  });
-
-  it('an aggregate ascending', async () => {
-    const rows = await f.findAll([f.category(), f.id().count()]).groupBy(f.category())
-      .orderBy(f.id().count().ascending(), f.category().descending()).toRows();
-    expect(plain(rows)).toEqual([['Manufacturing', 1], ['Technology', 2], ['Finance', 2]]);
-  });
-
-  it('an aggregate with no groupBy', async () => {
-    const rows = await f.findAll([f.category(), f.id().count().alias('N')])
-      .orderBy(f.id().count().alias('N').descending(), f.category().ascending()).toRows();
-    expect(plain(rows)).toEqual([['Finance', 2], ['Technology', 2], ['Manufacturing', 1]]);
+describe('sorting by an alias', () => {
+  it('takes a direction and where the missing values go', () => {
+    const named = key.alias('K');
+    expect(named.descending().direction).toBe(SortDirection.DESC);
+    expect(named.ascending().direction).toBe(SortDirection.ASC);
+    expect(named.descending({ nulls: 'first' }).nullsFirst).toBe(true);
+    expect(named.ascending({ nulls: 'last' }).nullsFirst).toBe(false);
   });
 });
