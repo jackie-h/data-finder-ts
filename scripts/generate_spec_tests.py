@@ -7,7 +7,8 @@ in `query_text`), the finder and mapping it reads, and the checks; `<name>.csv` 
 the rows) and `<name>.<backend>.sql` the full SQL that a backend must write. This script translates each query to the equivalent call on the
 generated TypeScript finders and writes, for each suite:
 
-    tests/specs/cases/<suite>.ts    the queries and what they expect, shared by the DuckDB, GraphQL and Spark tests
+    tests/specs/cases/<suite>.ts    the queries, shared by the DuckDB, GraphQL and Spark tests; what a spec expects (its CSV, its SQL, its
+                                    skips) is not written here: the test reads the files of the spec (tests/spec-files.ts)
     tests/specs/<suite>.test.ts     the DuckDB test
     tests/spark/<suite>.test.ts     the Spark test, for the suites in SPARK_SUITES
 
@@ -53,16 +54,6 @@ METHOD_NAMES = {
     'strip': 'trim',
     'lstrip': 'trimStart',
     'rstrip': 'trimEnd',
-}
-
-# Result column labels that follow the TypeScript method name where it deliberately differs from Python's
-# (strip/lstrip/rstrip are trim/trimStart/trimEnd in TypeScript; fill_null is orElse).
-COLUMN_LABELS = {
-    'strip': {'Strip Name': 'Trim Name'},
-    'lstrip': {'Lstrip Name': 'Trim Start Name'},
-    'rstrip': {'Rstrip Name': 'Trim End Name'},
-    'fill_null_replaces_a_missing_manager': {'Fill Null Manager Name': 'Or Else Manager Name'},
-    'fill_null_leaves_a_value_that_is_there': {'Fill Null Name': 'Or Else Name'},
 }
 
 # Specs for features that are not ported yet, by the pattern their names match. Each is generated whole as a skipped test that says why, so a gap
@@ -403,93 +394,6 @@ def query_source(translator: Translator, node: dict, skipped: bool) -> str:
     return f'{param} => {body}'
 
 
-# --- the expected result: a typed CSV ---
-
-def parse_csv(text: str) -> list[list[tuple[str, bool]]]:
-    """The rows of a CSV, each cell with whether it was quoted: a missing value is an empty cell with no quotes, and `""` is the empty string."""
-    rows: list[list[tuple[str, bool]]] = []
-    row: list[tuple[str, bool]] = []
-    cell, quoted, in_quotes, i = '', False, False, 0
-    while i < len(text):
-        c = text[i]
-        if in_quotes:
-            if c == '"':
-                if i + 1 < len(text) and text[i + 1] == '"':
-                    cell += '"'
-                    i += 1
-                else:
-                    in_quotes = False
-            else:
-                cell += c
-        elif c == '"':
-            in_quotes, quoted = True, True
-        elif c == ',':
-            row.append((cell, quoted))
-            cell, quoted = '', False
-        elif c in '\r\n':
-            if c == '\r' and i + 1 < len(text) and text[i + 1] == '\n':
-                i += 1
-            row.append((cell, quoted))
-            rows.append(row)
-            row, cell, quoted = [], '', False
-        else:
-            cell += c
-        i += 1
-    if cell or quoted or row:
-        row.append((cell, quoted))
-        rows.append(row)
-    return rows
-
-
-_DURATION = re.compile(r'^(-?)P(\d+)D(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d+))?S)?)?$')
-
-
-def duration_ms(text: str) -> float:
-    match = _DURATION.match(text)
-    assert match is not None, text
-    sign, days, hours, minutes, seconds, fraction = match.groups()
-    total = ((int(days) * 24 + int(hours or 0)) * 60 + int(minutes or 0)) * 60 + int(seconds or 0) + int((fraction or '0').ljust(6, '0')) / 1e6
-    return (-total if sign else total) * 1000
-
-
-def ts_cell(text: str, quoted: bool, type_name: str) -> str:
-    optional = type_name.endswith('[0..1]')
-    base = type_name.removesuffix('[0..1]')
-    if text == '' and not quoted:
-        assert optional, f'a missing value in a column that is not optional: {type_name}'
-        return 'null'
-    if base == 'Integer':
-        return str(int(text))
-    if base in ('Double', 'Float'):
-        # 15 significant digits: the last digits of a sin, tan or log depend on the platform's math library
-        return repr(float(f'{float(text):.15g}'))
-    if base == 'Decimal':
-        return repr(float(text))
-    if base == 'String':
-        return js_str(text)
-    if base == 'Boolean':
-        return {'true': 'true', 'false': 'false'}[text.lower()]
-    if base in ('Date', 'DateTime'):
-        return f'ts({js_str(text)})'
-    if base == 'Interval':
-        ms = duration_ms(text)
-        return f'new Interval({int(ms) if ms == int(ms) else ms})'
-    if base == 'Vector':
-        return text
-    raise NotImplementedError(f'a result column of type {type_name}')
-
-
-def expected_result(path: str, labels: dict[str, str]) -> tuple[list[str], str]:
-    rows = parse_csv(open(path, encoding='utf-8').read())
-    names = [labels.get(name, name) for name, _ in rows[0]]
-    types = [type_name for type_name, _ in rows[1]]
-    body = rows[2:]
-    if not body:
-        return names, '[]'
-    lines = ''.join('        [' + ', '.join(ts_cell(text, quoted, types[i]) for i, (text, quoted) in enumerate(row)) + '],\n' for row in body)
-    return names, '[\n' + lines + '      ]'
-
-
 # --- the specs of a suite ---
 
 def mapping_dir(mapping_file: str) -> str:
@@ -515,15 +419,9 @@ def read_specs(suite: str, folder: str) -> dict[str, list[dict]]:
         specs = []
         for name in sorted(f for f in os.listdir(path) if f.endswith('.json')):
             spec = json.load(open(os.path.join(path, name), encoding='utf-8'))
-            spec['_dir'] = path
             specs.append(spec)
         groups[group] = specs
     return groups
-
-
-def read_sql(spec: dict, backend: str) -> str | None:
-    name = spec.get('sql', {}).get(backend)
-    return None if name is None else open(os.path.join(spec['_dir'], name), encoding='utf-8').read().strip()
 
 
 def generate_suite(suite: str, folder: str) -> tuple[str, str, str | None]:
@@ -564,27 +462,10 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str | None]:
                 # not translated yet: the case stays, and fails, until the query can be written
                 print(f'!!! {suite}/{group}/{name}: not translated: {type(error).__name__} {str(error)[:150]}')
                 query = f"(f: any) => (() => {{ throw new Error({js_str('not translated: ' + str(error)[:200])}); }})()"
-            columns, rows = expected_result(os.path.join(spec['_dir'], spec['result']), COLUMN_LABELS.get(name, {}))
-            fields = [f"columns: [{', '.join(js_str(c) for c in columns)}]", f'rows: {rows}']
-            sql = read_sql(spec, 'duckdb')
-            for old, new in COLUMN_LABELS.get(name, {}).items():
-                sql = sql.replace(f'"{old}"', f'"{new}"') if sql is not None else None
-            if sql is not None:
-                fields.append(f'sql: {js_str(sql)}')
-            if 'duckdb' in spec.get('sql_contains', {}):
-                fields.append(f"sqlContains: {js_str(spec['sql_contains']['duckdb'])}")
-            if 'duckdb' in spec.get('sql_not_contains', {}):
-                fields.append(f"unexpectedSql: {js_str(spec['sql_not_contains']['duckdb'])}")
-            skip = spec.get('skip', {})
-            if 'graphql' in skip:
-                fields.append(f"skipGraphql: {js_str(skip['graphql'])}")
-            if 'spark' in skip:
-                fields.append(f"skipSpark: {js_str(skip['spark'])}")
-            if spec.get('approximate'):
-                fields.append('approximate: true')
-            if reason is not None:   # the whole test is ported and skipped, so the port only has to delete the skip
-                fields.append(f'skip: {js_str(reason)}')
-            cases.append(f"  {{\n    name: {js_str(name)},\n    query: {query},\n    expected: {{ {', '.join(fields)} }},\n  }},\n")
+            # what it expects is in its files, which the test reads: the columns and rows of its CSV, the whole SQL of its .sql file
+            extra = f", {{ skip: {js_str(reason)} }}" if reason is not None else ''
+            expected = f"specExpectation({js_str(suite)}, {js_str(group)}, {js_str(name)}{extra})"
+            cases.append(f"  {{\n    name: {js_str(name)},\n    query: {query},\n    expected: {expected},\n  }},\n")
         variable = group_variable(group)
         case_blocks.append(f"export const {variable}: SpecCase<{finder_name}>[] = [\n" + ''.join(cases) + '];\n')
         test_blocks.append(
@@ -629,9 +510,7 @@ describe('trade specs do not depend on order', () => {{
         harness_extra = ', shuffled'
 
     banner = f'// Generated by scripts/generate_spec_tests.py from the {suite} suite of data-finder-specs. Do not edit.'
-    cases_header = [banner, "import { ts, type SpecCase } from '../../spec-harness';"]
-    if any('new Interval(' in block for block in case_blocks):
-        translator.model_used.add('Interval')
+    cases_header = [banner, "import type { SpecCase } from '../../spec-harness';", "import { specExpectation } from '../../spec-files';"]
     if translator.model_used:
         cases_header.append(f"import {{ {', '.join(sorted(translator.model_used))} }} from '../../../src/model/relational';")
     if translator.used:
