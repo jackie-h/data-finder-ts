@@ -1,4 +1,4 @@
-// A stand-in for the Databricks Statement Execution API over DuckDB and the datafinder_examples data, so the query UI
+// A stand-in for the Databricks Statement Execution API over DuckDB and the data-finder-specs data, so the query UI
 // can be tried without a workspace. It understands what the UI sends: one SELECT, written in Databricks SQL.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -30,8 +30,7 @@ function toDuckDb(sql) {
 }
 
 export async function demoHandler() {
-  const examples = execFileSync('uv', ['run', 'python', '-c',
-    'import datafinder_examples, os; print(os.path.dirname(datafinder_examples.__file__))'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const examples = join(execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'data');
   const instance = await DuckDBInstance.create(':memory:');
   const conn = await instance.connect();
   for (const step of SCHEMA) {

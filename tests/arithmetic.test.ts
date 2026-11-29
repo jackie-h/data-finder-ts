@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { TradeFinder } from './generated_examples/finance/TradeFinder';
 import './generated_examples/finance/AccountFinder';
 import './generated_examples/finance/BranchFinder';
@@ -86,7 +86,7 @@ describe('against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.finance_numeric(conn);
+    await loadSuite(conn, 'finance_numeric');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 
@@ -153,7 +153,7 @@ describe('filtering on arithmetic', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.companies(conn);
+    await loadSuite(conn, 'companies');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 

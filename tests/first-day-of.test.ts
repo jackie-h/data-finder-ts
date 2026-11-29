@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { PositionFinder } from './generated_examples/positions/PositionFinder';
 import { toSql } from '../src/datafinder/sql-generator';
 import { DateAttribute, DateTimeAttribute } from '../src/datafinder/typed-attributes';
@@ -48,7 +48,7 @@ describe('against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.positions(conn);
+    await loadSuite(conn, 'positions');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 

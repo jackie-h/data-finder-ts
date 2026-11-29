@@ -11,9 +11,18 @@ import { TPCH_BIH_TABLES } from './specs/tpch-bih-tables';
 const ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(__dirname, '.tpch-bih-data');
 
+/** The checkout of the data-finder repository that holds the generator of the data: `DATA_FINDER_CHECKOUT`, or `../data-finder`. */
+const CHECKOUT = process.env.DATA_FINDER_CHECKOUT ?? path.join(ROOT, '..', 'data-finder');
+
+const generated = (): boolean => Object.keys(TPCH_BIH_TABLES).every(t => fs.existsSync(path.join(DATA_DIR, `tpch_bih_benchmark_${t}.csv`)));
+
+/** Whether the data is here, or can be generated: the generator (`datafinder_examples_tests`) is not published, so it needs the checkout. */
+export function tpchBihAvailable(): boolean {
+  return generated() || fs.existsSync(path.join(CHECKOUT, 'datafinder_examples_tests', 'src'));
+}
+
 function dataDir(): string {
-  const complete = Object.keys(TPCH_BIH_TABLES).every(t => fs.existsSync(path.join(DATA_DIR, `tpch_bih_benchmark_${t}.csv`)));
-  if (!complete) {
+  if (!generated()) {
     execFileSync('uv', ['run', 'python', 'scripts/tpch_bih_data.py', DATA_DIR], { cwd: ROOT, stdio: 'inherit' });
   }
   return DATA_DIR;

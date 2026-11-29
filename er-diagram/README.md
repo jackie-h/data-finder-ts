@@ -43,8 +43,8 @@ The pages load mermaid from the `node_modules` that holds it, by a path relative
 2. `generate.mjs` draws that JSON (`data.mjs` loads it, `common.mjs` has the palettes and the HTML page template).
 
 `data-finder.config.json` says what to show: `models` (the full model) and `mappings` (each gets a mapped-model and a database diagram).
-`dir` is a folder relative to the config, or `python:<package>` for an installed package's folder (here `datafinder_examples`, which is the
-markdown the e2e tests run on). Other keys: `title`, `out`, `attrs` (limit attributes shown), `acronyms`.
+`dir` is a folder relative to the config, or `python:<package>` for an installed package's folder (here the unpacked `data-finder-specs`, whose
+`models/` and `mappings/` are the markdown the e2e tests run on; `npm run export` fetches it first). Other keys: `title`, `out`, `attrs` (limit attributes shown), `acronyms`.
 
 ## Data-finder version
 

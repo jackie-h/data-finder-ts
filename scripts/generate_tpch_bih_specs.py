@@ -1,5 +1,5 @@
 """
-Generate the TypeScript TPC-BiH specs from the Python project's `datafinder_examples_tests.tpch_bih_specs`.
+Generate the TypeScript TPC-BiH specs from the Python project's `datafinder_examples_tests.tpch_bih_specs` (a checkout of the data-finder repository, ../data-finder).
 
 A benchmark case (tpch_bih_cases.py) has the values of its parameters and the rows its SQL returns on the generated data; its
 finder query is in tpch_bih_queries.py, or the reason the finders cannot ask it as the report does. This translates each query
@@ -22,8 +22,15 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import generate_spec_tests as base  # noqa: E402
-from generate_spec_tests import OUT_DIR, SPEC_DIR, Translator, js_str, ts_rows  # noqa: E402
+import python_queries as base  # noqa: E402
+from python_queries import OUT_DIR, Translator, js_str, ts_rows  # noqa: E402
+
+# The TPC-BiH cases are written in Python only and are not in the data-finder or data-finder-specs packages of PyPI, so they are read from a
+# checkout of the data-finder repository: ../data-finder, or the folder that DATA_FINDER_CHECKOUT names.
+CHECKOUT = os.environ.get('DATA_FINDER_CHECKOUT', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '..', 'data-finder'))
+SPEC_DIR = os.path.join(CHECKOUT, 'datafinder_examples_tests', 'src', 'datafinder_examples_tests')
+for package in ('datafinder_examples_tests', 'datafinder_examples'):
+    sys.path.insert(0, os.path.join(CHECKOUT, package, 'src'))
 
 from datafinder_examples_tests import tpch_bih_queries  # noqa: E402
 from datafinder_examples_tests.tpch_bih_cases import CASES  # noqa: E402

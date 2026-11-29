@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
 import { constant } from '../src/datafinder';
@@ -143,7 +143,7 @@ describe('DuckDB runs what it is given', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.companies(conn);
+    await loadSuite(conn, 'companies');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 

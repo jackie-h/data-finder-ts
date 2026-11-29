@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { OrgChartMappingContext } from './generated_examples/orgchart/OrgChartMappingContext';
 import { OrgChartMappingMetadata } from './generated_examples/orgchart/OrgChartMappingMetadata';
 import { FinanceMappingContext } from './generated_examples/finance/FinanceMappingContext';
@@ -102,7 +102,7 @@ describe('against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.orgchart(conn);
+    await loadSuite(conn, 'orgchart');
   });
   afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
 

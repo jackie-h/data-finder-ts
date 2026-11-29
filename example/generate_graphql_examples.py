@@ -1,5 +1,5 @@
 """
-Generate TypeScript finders from the datafinder_examples GraphQL mappings.
+Generate TypeScript finders from the example GraphQL mappings (the data-finder-specs package).
 
 Each mapping is generated into its own subdirectory under tests/generated_graphql/.
 
@@ -7,12 +7,15 @@ Usage:
     uv run python example/generate_graphql_examples.py
 """
 import os
+import sys
 
-import datafinder_examples
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'))
+from specs_source import mappings_dir  # noqa: E402
+
 from mapping_markdown.graphql_mapping_markdown import load
 from ts_generator.graphql_generator import generate
 
-_EXAMPLES_DIR = os.path.dirname(datafinder_examples.__file__)
+_EXAMPLES_DIR = str(mappings_dir())
 
 _MAPPINGS = [
     'finance_graphql_mapping.md',

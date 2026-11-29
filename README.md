@@ -27,7 +27,7 @@ Generated files are gitignored — regenerate before running tests on a fresh cl
 
 ```bash
 npm run generate           # from programmatic mappings (example/mappings.py) → example/generated/
-npm run generate:examples  # from all datafinder_examples mappings → tests/generated_examples/
+npm run generate:examples  # from all the example mappings of data-finder-specs → tests/generated_examples/
 ```
 
 The generator uses the [`data-finder`](https://pypi.org/project/data-finder/) PyPI package (installed via `uv sync`).
@@ -76,7 +76,7 @@ Tests use an in-memory DuckDB instance via `@duckdb/node-api`.
 Load and generate:
 
 ```python
-from datafinder_examples.finance_mapping import load
+from mapping_markdown.markdown_mapping import load
 from ts_generator.generator import generate
 
 mapping = load('my_mapping.md')

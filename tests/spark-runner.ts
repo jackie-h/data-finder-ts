@@ -76,8 +76,17 @@ export class SparkSeedTarget implements SeedTarget {
   constructor(private readonly session: SparkSession) {}
 
   async run(sql: string): Promise<void> {
-    const create = /^CREATE SCHEMA (\w+)$/i.exec(sql.trim());
+    const create = /^CREATE SCHEMA (?:IF NOT EXISTS )?(\w+)$/i.exec(sql.trim());
     if (create) { await this.execute(`CREATE DATABASE IF NOT EXISTS ${create[1]}`); return; }
+    const dropSchema = /^DROP SCHEMA (?:IF EXISTS )?(\w+)(?: CASCADE)?$/i.exec(sql.trim());
+    if (dropSchema) { await this.execute(`DROP DATABASE IF EXISTS ${dropSchema[1]} CASCADE`); return; }
+    const dropTable = /^DROP TABLE (?:IF EXISTS )?([\w.]+)$/i.exec(sql.trim());
+    if (dropTable) {
+      const [schema] = qualified(dropTable[1]).split('.');
+      await this.execute(`CREATE DATABASE IF NOT EXISTS ${schema}`);
+      await this.execute(`DROP TABLE IF EXISTS ${qualified(dropTable[1])}`);
+      return;
+    }
     const table = /^CREATE TABLE ([\w.]+) /i.exec(sql.trim());
     let spark = sql;
     if (table) {

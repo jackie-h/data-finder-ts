@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { FirmFinder } from './generated_examples/sql_queries/FirmFinder';
 import { PositionFinder } from './generated_examples/sql_queries/PositionFinder';
 import { clearRunner } from '../src/datafinder/runner';
@@ -14,7 +14,7 @@ describe('count on a class mapped to a query', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.sql_queries(conn);
+    await loadSuite(conn, 'sql_queries');
   });
   afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
 

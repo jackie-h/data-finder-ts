@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
 import { toSql } from '../src/datafinder/sql-generator';
 import { StringAttribute } from '../src/datafinder/typed-attributes';
@@ -42,7 +42,7 @@ describe('a generated finder', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.orgchart(conn);
+    await loadSuite(conn, 'orgchart');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 

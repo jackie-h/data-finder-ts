@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Python project
 
-The Python generator and its dependencies are managed by `uv` via `pyproject.toml` in the repo root. The `data-finder` package (published to PyPI) provides the model classes; `datafinder_examples` (included in 0.1.11+) provides the CSV fixtures and markdown mapping files used in tests and generation.
+The Python generator and its dependencies are managed by `uv` via `pyproject.toml` in the repo root. The `data-finder` package (published to PyPI) provides the model classes; the language neutral specs come from `data-finder-specs` (same version as data-finder; data only, an sdist on PyPI that `scripts/specs_source.py` downloads into `.specs/`, ignored): the example models and mappings (`models/`, `mappings/`), the CSV rows (`data/`) and the finder specs of each suite (`<suite>/`: `schema.sql`, `suite.json`, and for each spec a JSON query, a typed CSV result and `.sql` files).
 
 ## Commands
 
@@ -18,23 +18,26 @@ npx vitest run tests/duckdb.test.ts                   # run a single test file
 # Regenerate TypeScript finders from programmatic mappings
 npm run generate
 
-# Regenerate TypeScript finders from all datafinder_examples mappings
+# Regenerate TypeScript finders from all the example mappings of data-finder-specs
 npm run generate:examples
 
-# Regenerate TypeScript GraphQL finders from the datafinder_examples GraphQL mappings
+# Regenerate TypeScript GraphQL finders from the example GraphQL mappings of data-finder-specs
 npm run generate:graphql
 
-# Regenerate tests/specs/ from the Python datafinder_examples_tests specs
+# Generate tests/generated_specs/ (the DuckDB and Spark tests and their cases) from the specs of data-finder-specs; npm test and npm run test:spark do it first
 npm run generate:specs
 
-# Run the specs of tests/spark/ against a local Spark (starts and stops a Spark Connect server; needs Java and `uv sync --extra spark`)
+# Regenerate the TPC-BiH cases from a checkout of the data-finder repository (../data-finder, or DATA_FINDER_CHECKOUT): they are Python only and not published
+npm run generate:tpch
+
+# Run the specs of tests/generated_specs/spark/ against a local Spark (starts and stops a Spark Connect server; needs Java and `uv sync --extra spark`)
 npm run test:spark
 
 # Compare the Databricks SQL of every spec with what the Python project writes for Databricks (its Spark fixes)
 npm run check:dialects:specs
 ```
 
-Finder output (`example/generated/`, `tests/generated_examples/`, `tests/generated_graphql/`) is gitignored and must be regenerated before running tests on a fresh clone. `tests/specs/` is committed — commit it after `generate:specs`; CI fails if it is out of date.
+Finder output (`example/generated/`, `tests/generated_examples/`, `tests/generated_graphql/`) is gitignored and must be regenerated before running tests on a fresh clone. `tests/generated_specs/` (the spec tests) is gitignored too: `npm test` and `npm run test:spark` generate it first (`npm run generate:specs`), and CI generates it before the type-check. Only the TPC-BiH cases, which need a checkout of the Python repository to generate, are committed (`tests/specs/`).
 
 ## Architecture
 
@@ -76,24 +79,24 @@ Key generator behaviours:
 | Script | Mapping source | Output |
 |---|---|---|
 | `example/generate.py` | `example/mappings.py` (Python objects) | `example/generated/` |
-| `example/generate_examples.py` | `datafinder_examples` markdown mappings (PyPI) | `tests/generated_examples/<name>/` |
+| `example/generate_examples.py` | `data-finder-specs` markdown mappings (PyPI) | `tests/generated_examples/<name>/` |
 
 ### Tests (`tests/`)
 
 - `duckdb-runner.ts` — `DuckDbRunner implements QueryRunner` using `@duckdb/node-api`; row retrieval via `result.getChunk(i).getRows()`.
-- `duckdb.test.ts` — tests against `example/generated/` finders; CSV fixtures resolved at runtime from the installed `datafinder_examples` package via `uv run python`.
-- `specs/*.test.ts` — **generated** by `scripts/generate_spec_tests.py` (`npm run generate:specs`) from the Python `datafinder_examples_tests` specs, one file per spec module, so every Python `TestExpectation` has a TypeScript equivalent (queries translated, expected columns/values/SQL fragments copied). Don't edit by hand; CI regenerates and fails on drift. Fixtures are in `spec-seeds.ts`, the runner in `spec-harness.ts`. Only deviation: `strip`/`lstrip`/`rstrip` result labels follow the TS names (`Trim Name`, …).
-- `specs/cases/*.ts` — the generated queries and expectations, shared by the DuckDB tests (`specs/*.test.ts`) and the GraphQL tests. Each group is a `SpecCase[]`; `SPEC_GROUPS` names the finder it runs on.
+- `duckdb.test.ts` — tests against `example/generated/` finders; CSV fixtures resolved at runtime from `data-finder-specs` (`specsDir()` in `spec-harness.ts`).
+- `generated_specs/*.test.ts` — **generated, not committed** by `scripts/generate_spec_tests.py` (`npm run generate:specs`) from the specs of `data-finder-specs`, one file per suite, so every spec has a TypeScript equivalent (the JSON query tree translated to a finder query, and nothing else: what the spec expects is read from its files when the test runs, by `spec-files.ts` as Python's `spec_files` does: the columns and values of the typed CSV, the full SQL of the `.duckdb.sql` file, which is the SQL the finder writes before an engine adapts it, so it is compared with `toSql('postgres')`, and the skips and `approximate` of the JSON). A spec of a feature the port does not have yet is generated whole and skipped by the `UNPORTED` list of the generator. Don't edit by hand; they are made again each time. The tables are made by `spec-suites.ts` from each suite's `schema.sql` and `suite.json`, the runner is in `spec-harness.ts`. Only deviation: `strip`/`lstrip`/`rstrip` result labels follow the TS names (`Trim Name`, …).
+- `generated_specs/cases/*.ts` — the generated queries and their expectations, shared by the DuckDB tests (`generated_specs/*.test.ts`) and the GraphQL tests. Each group is a `SpecCase[]`; `SPEC_GROUPS` names the finder it runs on.
 - `graphql-specs.test.ts` — runs those same cases against `GraphQLConnect` and `csv-graphql-server.ts` (a mock server seeded from the example CSVs, supporting `where`/`order_by`/`limit`/`asOf`/`businessDate`, and the dates a nested relation is given), using the finders in `tests/generated_graphql/`. Strict mode: a case with `skipGraphql` (from Python's `skip_backends`) is skipped, as is one that needs client-side computation (`GraphQLClientComputationError`: aggregates, scalar/window functions, group by). Anything else the server can't do is a failure.
-- `tpch-bih-specs.test.ts` — the TPC-BiH benchmark (`tpch_bih_specs`): the cases in `specs/cases/tpch-bih.ts` and `specs/tpch-bih-tables.ts` are generated by `scripts/generate_tpch_bih_specs.py` (part of `npm run generate:specs`), the data by the Python project's generator through `scripts/tpch_bih_data.py` the first time a test asks (into `tests/.tpch-bih-data/`, ignored). It needs `duckdb` below 2: DuckDB 2's TPC-H extension writes other text than the expected rows were made with. A case no finder query can ask as the report does is skipped with its reason. Every case also runs as the report's SQL (`TPCH_BIH_SQL_CASES`: the statements `tpch_bih_sql.to_duckdb_statements` writes for DuckDB, generated, with the rows they must return), as Python's `test_tpch_bih_sql` does.
-- `spark/*.test.ts` — **generated** with `specs/` for the spec modules that Python also runs on Spark (`SPARK_MODULES` in `generate_spec_tests.py`: companies, companies_constant, positions, finance_group_by): the same cases against a local Spark over Spark Connect (gRPC) with the Databricks SQL, no SQL fragments checked. `spark-runner.ts` is the `QueryRunner` (the `ts-spark-connector` client) and `SparkSeedTarget`, which loads the DuckDB seeds of `spec-seeds.ts` into Spark (the DDL as Spark spells it, the CSV read by the server). `scripts/spark-connect.sh` starts the server with the Spark that PySpark ships (`uv sync --extra spark`, Java 17, the Connect jar is fetched from Maven the first time). They are excluded from `npm test` and run by `npm run test:spark`.
+- `tpch-bih-specs.test.ts` — the TPC-BiH benchmark (`tpch_bih_specs`): the cases in `specs/cases/tpch-bih.ts` and `specs/tpch-bih-tables.ts` (committed) are generated by `scripts/generate_tpch_bih_specs.py` (`npm run generate:tpch`, which needs a checkout of the data-finder repository: ../data-finder or `DATA_FINDER_CHECKOUT`, as the TPC-BiH cases are Python only and not published), the data by the Python project's generator through `scripts/tpch_bih_data.py` the first time a test asks (into `tests/.tpch-bih-data/`, ignored; without the checkout the TPC-BiH specs are skipped). It needs `duckdb` below 2: DuckDB 2's TPC-H extension writes other text than the expected rows were made with. A case no finder query can ask as the report does is skipped with its reason. Every case also runs as the report's SQL (`TPCH_BIH_SQL_CASES`: the statements `tpch_bih_sql.to_duckdb_statements` writes for DuckDB, generated, with the rows they must return), as Python's `test_tpch_bih_sql` does.
+- `generated_specs/spark/*.test.ts` — **generated** with `generated_specs/` for the suites that are also run on Spark (`SPARK_SUITES` in `generate_spec_tests.py`: companies, positions, finance_group_by): the same cases against a local Spark over Spark Connect (gRPC) with the Databricks SQL, no SQL fragments checked. `spark-runner.ts` is the `QueryRunner` (the `ts-spark-connector` client) and `SparkSeedTarget`, which loads the suite of `spec-suites.ts` into Spark (the DDL of its `schema.sql` as Spark spells it, the CSV read by the server). `scripts/spark-connect.sh` starts the server with the Spark that PySpark ships (`uv sync --extra spark`, Java 17, the Connect jar is fetched from Maven the first time). They are excluded from `npm test` and run by `npm run test:spark`.
 - Other `*.test.ts` — hand-written tests against `tests/generated_examples/` finders; most seed data via `INSERT` statements.
 
 `tsconfig.json` includes `example/generated/**/*`; `tests/**/*` already covers `tests/generated_examples/`.
 
 ### ER diagram viewer (`er-diagram/`)
 
-Mermaid diagrams of the `datafinder_examples` models and mappings, built to static HTML (see `er-diagram/README.md`). data-finder's `mapping_markdown.export_json` (Python repo) parses the markdown with its loaders into JSON and `generate.mjs` draws it; `data-finder.config.json` says which models and mappings to show. It has its own `package.json` and tests (`npm test --prefix er-diagram`) and is excluded from vitest. The export needs data-finder >= 0.1.18; if its JSON changes, update `er-diagram/data.mjs` and `generate.mjs`. CI builds it and uploads `er-diagram/out` as the `er-diagrams` artifact. It is also published to npm as `data-finder-er-diagram` (a `data-finder-er-diagram` command) by `release.yml`, at the same version as the library: bump `er-diagram/package.json` and its lock file with the root version.
+Mermaid diagrams of the `data-finder-specs` models and mappings, built to static HTML (see `er-diagram/README.md`). data-finder's `mapping_markdown.export_json` (Python repo) parses the markdown with its loaders into JSON and `generate.mjs` draws it; `data-finder.config.json` says which models and mappings to show. It has its own `package.json` and tests (`npm test --prefix er-diagram`) and is excluded from vitest. The export needs data-finder >= 0.1.18; if its JSON changes, update `er-diagram/data.mjs` and `generate.mjs`. CI builds it and uploads `er-diagram/out` as the `er-diagrams` artifact. It is also published to npm as `data-finder-er-diagram` (a `data-finder-er-diagram` command) by `release.yml`, at the same version as the library: bump `er-diagram/package.json` and its lock file with the root version.
 
 ### Query UI (`query-ui/`)
 
