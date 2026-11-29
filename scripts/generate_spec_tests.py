@@ -9,7 +9,7 @@ generated TypeScript finders and writes, for each suite:
 
     tests/specs/cases/<suite>.ts    the queries and what they expect, shared by the DuckDB, GraphQL and Spark tests
     tests/specs/<suite>.test.ts     the DuckDB test
-    tests/spark/<suite>.test.ts     the Spark test, for the suites in SPARK_SUITES
+    tests/spark/<suite>.test.ts     the Spark test
 
 The package is downloaded from PyPI (scripts/specs_source.py). A spec of a feature the port does not have yet is generated whole and skipped,
 with the reason, by UNPORTED.
@@ -32,8 +32,8 @@ from mapping_markdown.markdown_mapping import load  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'tests', 'specs')
 
-# The suites that also run against Spark (tests/spark/, `npm run test:spark`): each is run against the tables of its schema.sql.
-SPARK_SUITES = {'companies', 'positions', 'finance_group_by'}
+# Every suite is also run against Spark (tests/spark/, `npm run test:spark`), against the tables of its schema.sql, as the Python project does:
+# a spec that does not apply to Spark says so in the `skip` of its JSON.
 
 # Python finder/attribute methods whose TypeScript names aren't a plain snake -> camel conversion.
 METHOD_NAMES = {
@@ -515,7 +515,7 @@ def read_sql(spec: dict, backend: str) -> str | None:
     return None if name is None else open(os.path.join(spec['_dir'], name), encoding='utf-8').read().strip()
 
 
-def generate_suite(suite: str, folder: str) -> tuple[str, str, str | None]:
+def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
     """The TypeScript source of a suite: (the cases, the DuckDB test that runs them, the Spark test)."""
     groups = read_specs(suite, folder)
     translator = Translator()
@@ -662,7 +662,7 @@ afterAll(() => {{
 }});
 """
     test_src = '\n'.join(header) + '\n' + setup + '\n' + '\n'.join(test_blocks)
-    spark_src = spark_test(suite, banner, imports, side_effects, group_infos) if suite in SPARK_SUITES else None
+    spark_src = spark_test(suite, banner, imports, side_effects, group_infos)
     return cases_src, test_src, spark_src
 
 
@@ -716,9 +716,8 @@ def main() -> None:
     for suite in suites:
         cases_src, test_src, spark_src = generate_suite(suite, folder)
         name = case_module_name(suite)
-        outputs = [(os.path.join(OUT_DIR, 'cases', name + '.ts'), cases_src), (os.path.join(OUT_DIR, name + '.test.ts'), test_src)]
-        if spark_src is not None:
-            outputs.append((os.path.join(ROOT, 'tests', 'spark', name + '.test.ts'), spark_src))
+        outputs = [(os.path.join(OUT_DIR, 'cases', name + '.ts'), cases_src), (os.path.join(OUT_DIR, name + '.test.ts'), test_src),
+                   (os.path.join(ROOT, 'tests', 'spark', name + '.test.ts'), spark_src)]
         for out, src in outputs:
             with open(out, 'w') as f:
                 f.write(src)
