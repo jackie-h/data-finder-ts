@@ -71,8 +71,6 @@ COLUMN_LABELS = {
 UNPORTED: list[tuple[str, str]] = [
     (r'^a_query_is_joined_to_a_second_copy_of_itself_through_its_parent$',
      'the query in FROM is numbered before the ones joined to it (the SQL of the whole spec is checked now)'),
-    (r'^exists_of_a_filter_reading_through_another_navigation_is_a_person_once$',
-     'exists of a step whose filter reads through another step is a DISTINCT sub-select (data-finder #321)'),
 ]
 
 

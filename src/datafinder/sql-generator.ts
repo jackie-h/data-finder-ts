@@ -820,7 +820,7 @@ function filtersReadingThroughSteps(nodes: Iterable<JoinTreeNodeOperation>): Joi
 }
 
 /**
- * `SELECT <the columns the query reads of the step> FROM <its table> <the steps its filter reads through> WHERE <its filter>`.
+ * `SELECT [DISTINCT] <the columns the query reads of the step> FROM <its table> <the steps its filter reads through> WHERE <its filter>`.
  *
  * The columns are the ones the join to it is made on, the ones the query reads through it, and the ones the steps below it are joined on.
  * In the query the step reads its filter from, the step is the root and the steps below it have no step above them.
@@ -868,14 +868,17 @@ function filterSubSelect(
   const read = [...expressions, ...joinedNodes.filter(other => other !== node).map(other => other.join.filter)];
   const columns = new Map<string, Column>();
   for (const column of node.join.columns()) if (node.join.isTarget(column) && !columns.has(column.name)) columns.set(column.name, column);
+  let readThrough = false;   // whether the query reads a column through the step, or a step below it
   const refs: RefVisitor = ref => {
     if ((ref instanceof Attribute ? ref.parent() : ref.parent) !== node) return;
+    readThrough = true;
     const column = ref instanceof Attribute ? ref.column() : ref.column;
     if (!columns.has(column.name)) columns.set(column.name, column);
   };
   for (const expression of read) walkRefs(expression, refs);
   for (const below of withAncestors(requiredJoinNodes(read))) {
     if (below.parent !== node) continue;
+    readThrough = true;
     for (const column of below.join.columns()) if (!below.join.isTarget(column) && !columns.has(column.name)) columns.set(column.name, column);
   }
   const selected = [...columns.values()].map(column => new Alias(own(column), column.name));
@@ -885,8 +888,9 @@ function filterSubSelect(
     condition = new LogicalOperation(condition as Operation, LogicalOperator.AND, buildJoinFilterFromProperties(undefined, values, node.join.filterColumnMap));
   }
   const dates = datesForNode(node, asOf.businessDate, asOf.businessDateTo, asOf.processingDatetime, asOf.processingDatetimeTo);
+  // a step the query only asks the existence of: the columns are the join columns, so a parent with several rows that hold is one row
   return buildQuerySpecification(dates.businessDate, dates.processingDatetime, selected, table, condition,
-    [], [], undefined, dates.businessDateTo, false, undefined, undefined, dates.processingDatetimeTo);
+    [], [], undefined, dates.businessDateTo, !readThrough, undefined, undefined, dates.processingDatetimeTo);
 }
 
 /** What was asked of the rows of a query, and what the dates it reads them as of add to that. */

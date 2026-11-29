@@ -80,11 +80,11 @@ export const PLACES_PERSON: SpecCase<PersonFinder>[] = [
   },
   {
     name: 'exists_of_a_filter_reading_through_another_navigation_is_a_person_once',
-    query: (f: any) => f.findAll([f.name()], f.locations().filter((each: any) => each.region().name().eq('East')).exists()).orderBy(f.name().ascending()),
+    query: f => f.findAll([f.name()], f.locations().filter((each: any) => each.region().name().eq('East')).exists()).orderBy(f.name().ascending()),
     expected: { columns: ['Name'], rows: [
         ['Ann'],
         ['Bob'],
-      ], sql: 'SELECT t0.name AS "Name" FROM geo.people AS t0 LEFT OUTER JOIN (SELECT DISTINCT t2.person_id AS "person_id" FROM geo.locations AS t2 LEFT OUTER JOIN geo.regions AS t3 ON (t3.id = t2.region_id) WHERE t3.name = \'East\') AS t1 ON (t0.id = t1.person_id) WHERE t1.person_id IS NOT NULL ORDER BY t0.name ASC NULLS FIRST', sqlContains: 'SELECT DISTINCT', skipGraphql: 'The GraphQL finder reads no filters of a navigation', skip: 'exists of a step whose filter reads through another step is a DISTINCT sub-select (data-finder #321)' },
+      ], sql: 'SELECT t0.name AS "Name" FROM geo.people AS t0 LEFT OUTER JOIN (SELECT DISTINCT t2.person_id AS "person_id" FROM geo.locations AS t2 LEFT OUTER JOIN geo.regions AS t3 ON (t3.id = t2.region_id) WHERE t3.name = \'East\') AS t1 ON (t0.id = t1.person_id) WHERE t1.person_id IS NOT NULL ORDER BY t0.name ASC NULLS FIRST', sqlContains: 'SELECT DISTINCT', skipGraphql: 'The GraphQL finder reads no filters of a navigation' },
   },
   {
     name: 'filters_with_different_conditions_are_different_joins_even_for_the_same_values',
