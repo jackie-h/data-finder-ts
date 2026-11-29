@@ -132,10 +132,13 @@ describe('what differs', () => {
 
   it('date difference', () => {
     const days = day.diffDays(new Date('2024-01-01'));
-    // the SQL is Postgres SQL, which DuckDB runs as it is; in Spark a date minus a date is an interval, so Databricks counts the days with DATEDIFF
-    expect(sql('duckdb', days)).toContain("(CAST('2024-01-01 00:00:00' AS DATE) - CAST(t0.day AS DATE))");
-    expect(sql('databricks', days)).toContain("(DATEDIFF(DAY, CAST(t0.day AS DATE), CAST('2024-01-01 00:00:00' AS DATE)))");
-    expect(sql('postgres', days)).toContain("(CAST('2024-01-01 00:00:00' AS DATE) - CAST(t0.day AS DATE))");
+    // a date minus a date is a number of days in Postgres and DuckDB and an interval in Spark, but the difference of two timestamps is an interval
+    // in all of them, so the days are the DAY of that interval
+    const interval = "EXTRACT(DAY FROM (CAST(CAST('2024-01-01 00:00:00' AS DATE) AS TIMESTAMP) - CAST(CAST(t0.day AS DATE) AS TIMESTAMP)))";
+    for (const dialect of DIALECTS) {
+      expect(sql(dialect, days)).toContain(interval);
+      expect(sql(dialect, days)).not.toContain('DATEDIFF');
+    }
   });
 
   it.each([DatePart.MONTH, DatePart.YEAR, DatePart.HOUR, DatePart.MINUTE, DatePart.SECOND])('Postgres differences in %s are written', unit => {

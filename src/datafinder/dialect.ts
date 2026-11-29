@@ -59,6 +59,12 @@ export interface SqlDialect {
 const doubleQuoted = (name: string): string => '"' + name.replaceAll('"', '""') + '"';
 const quoted = (value: string): string => "'" + value.replaceAll("'", "''") + "'";
 
+/**
+ * The days from one date to another, as the DAY of the interval between them: a date minus a date is the number of days in Postgres and DuckDB and an
+ * interval in Spark, but a difference of two timestamps is an interval in all of them, and ANSI's EXTRACT takes the DAY of an interval.
+ */
+const daysBetween = (start: string, end: string): string => `EXTRACT(DAY FROM (CAST(${end} AS TIMESTAMP) - CAST(${start} AS TIMESTAMP)))`;
+
 const SECONDS_PER: Partial<Record<DatePart, number>> = { [DatePart.HOUR]: 3600, [DatePart.MINUTE]: 60, [DatePart.SECOND]: 1 };
 
 /**
@@ -97,10 +103,10 @@ export const POSTGRES: SqlDialect = {
       if (unit === DatePart.YEAR) return years;
       return `(${years} * 12 + EXTRACT(MONTH FROM ${b}) - EXTRACT(MONTH FROM ${a}))`;
     }
-    if (unit === DatePart.DAY) return `(CAST(${to} AS DATE) - CAST(${from} AS DATE))`;
+    if (unit === DatePart.DAY) return daysBetween(`CAST(${from} AS DATE)`, `CAST(${to} AS DATE)`);
     if (unit === DatePart.WEEK) {   // the Mondays between: the days from the Monday of one week to the Monday of the other, in weeks
       const monday = (date: string) => `CAST(DATE_TRUNC('week', CAST(${date} AS DATE)) AS DATE)`;
-      return `CAST((${monday(to)} - ${monday(from)}) / 7 AS BIGINT)`;
+      return `CAST(${daysBetween(monday(from), monday(to))} / 7 AS BIGINT)`;
     }
     const seconds = SECONDS_PER[unit];
     if (seconds === undefined) {
@@ -141,16 +147,10 @@ export const DATABRICKS: SqlDialect = {
   doubleType: 'DOUBLE',
   // Spark spells the ISO day of the week DOW_ISO
   isoDayOfWeek: expression => `EXTRACT(DOW_ISO FROM ${expression})`,
-  // the Postgres forms, where Spark does what Postgres does not: the days between two dates are DATEDIFF (a date minus a date is an interval in
-  // Spark), and the seconds between two timestamps are UNIX_SECONDS (a timestamp minus a timestamp is an interval, which EXTRACT(EPOCH) cannot read)
+  // the Postgres forms, where Spark does what Postgres does not: the seconds between two timestamps are UNIX_SECONDS (a timestamp minus a
+  // timestamp is an interval, which EXTRACT(EPOCH) cannot read)
   dateDiff(unit, from, to) {
-    if (unit === DatePart.YEAR || unit === DatePart.MONTH) return POSTGRES.dateDiff(unit, from, to);
-    const days = (a: string, b: string) => `DATEDIFF(DAY, CAST(${a} AS DATE), CAST(${b} AS DATE))`;
-    if (unit === DatePart.DAY) return `(${days(from, to)})`;
-    if (unit === DatePart.WEEK) {   // the days from the Monday of one week to the Monday of the other, in weeks
-      const monday = (date: string) => `DATE_TRUNC('week', CAST(${date} AS DATE))`;
-      return `CAST((${days(monday(from), monday(to))}) / 7 AS BIGINT)`;
-    }
+    if (unit === DatePart.YEAR || unit === DatePart.MONTH || unit === DatePart.DAY || unit === DatePart.WEEK) return POSTGRES.dateDiff(unit, from, to);
     const seconds = SECONDS_PER[unit];
     if (seconds === undefined) {
       throw new Error(`A difference between dates is counted in years, months, weeks, days, hours, minutes or seconds, not ${unit}`);
