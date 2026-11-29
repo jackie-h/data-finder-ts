@@ -343,7 +343,7 @@ export class AggregateOperation extends UnaryOperation implements Sortable {
     /** For STRING_AGG: the order the values are joined in. */
     readonly orderBy: SortOperation[] = [],
     /** For PERCENTILE_CONT and PERCENTILE_DISC: the fraction (0 to 1) of the values that fall below the result. */
-    readonly percentile?: number,
+    readonly fraction?: number,
     /** For PERCENTILE_CONT and PERCENTILE_DISC: whether the values are read from the largest, not the smallest. */
     readonly fromLargest: boolean = false,
   ) { super(element); }
@@ -365,7 +365,7 @@ export class AggregateOperation extends UnaryOperation implements Sortable {
 /** The constructor of an aggregate, which an expression says it gives. */
 export type AggregateConstructor<A extends AggregateOperation> = new (
   element: RelationalOperationElement, operator: AggregateOperator, displayName?: string,
-  window?: WindowSpecification, separator?: string, orderBy?: SortOperation[], percentile?: number, fromLargest?: boolean,
+  window?: WindowSpecification, separator?: string, orderBy?: SortOperation[], fraction?: number, fromLargest?: boolean,
 ) => A;
 
 /** An aggregate of an expression whose type is not known: it takes any comparison. */
@@ -375,23 +375,40 @@ export class UntypedAggregateOperation extends AggregateOperation {
 /** An aggregate that gives a whole number: a count, or the sum, minimum or maximum of integers. */
 export class IntegerAggregateOperation extends AggregateOperation {
   numberKind(): 'integer' { return 'integer'; }
+  aggregateKind(): AggregateConstructor<IntegerAggregateOperation> { return IntegerAggregateOperation; }
 }
 /** An aggregate that gives a floating-point number: an average, a standard deviation, a variance, or the sum of doubles. */
 export class DoubleAggregateOperation extends AggregateOperation {
   numberKind(): 'double' { return 'double'; }
+  aggregateKind(): AggregateConstructor<DoubleAggregateOperation> { return DoubleAggregateOperation; }
 }
 /** An aggregate that gives a decimal. */
 export class DecimalAggregateOperation extends AggregateOperation {
   numberKind(): 'decimal' { return 'decimal'; }
+  aggregateKind(): AggregateConstructor<DecimalAggregateOperation> { return DecimalAggregateOperation; }
 }
 /** An aggregate that gives text: the minimum or maximum of text, or text joined. */
-export class StringAggregateOperation extends AggregateOperation {}
+export class StringAggregateOperation extends AggregateOperation {
+  aggregateKind(): AggregateConstructor<StringAggregateOperation> { return StringAggregateOperation; }
+
+  /**
+   * The text of each group joined again over the groups of the query, with `separator` between them, in the order of `orderBy`:
+   * `employees().firstName().join('*').join('-')` joins the names of each firm's employees with `*`, then the firms' with `-`.
+   */
+  join(separator: string = '', orderBy: SortOperation[] = []): StringAggregateOperation {
+    return new StringAggregateOperation(this, AggregateOperator.STRING_AGG, 'Join Expression', undefined, separator, orderBy);
+  }
+}
 /** An aggregate that gives a boolean: `all` or `any` of a condition. */
 export class BooleanAggregateOperation extends AggregateOperation {}
 /** An aggregate that gives a date. */
-export class DateAggregateOperation extends AggregateOperation {}
+export class DateAggregateOperation extends AggregateOperation {
+  aggregateKind(): AggregateConstructor<DateAggregateOperation> { return DateAggregateOperation; }
+}
 /** An aggregate that gives a timestamp. */
-export class DateTimeAggregateOperation extends AggregateOperation {}
+export class DateTimeAggregateOperation extends AggregateOperation {
+  aggregateKind(): AggregateConstructor<DateTimeAggregateOperation> { return DateTimeAggregateOperation; }
+}
 
 export enum WindowFunction {
   ROW_NUMBER = 'ROW_NUMBER',
@@ -1326,6 +1343,20 @@ export abstract class Aggregates<A extends AggregateOperation = UntypedAggregate
   }
 }
 
+/**
+ * The smallest and largest of a group, for an expression that can be ordered but not summed. They are of the expression's
+ * own type: the minimum of an interval is an interval.
+ */
+export abstract class Extremes<A extends AggregateOperation> {
+  /** @internal The aggregate that gives the expression's own type. */
+  abstract aggregateKind(): AggregateConstructor<A>;
+
+  /** Smallest value in the group. */
+  min(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MIN, 'Min Expression'); }
+  /** Largest value in the group. */
+  max(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MAX, 'Max Expression'); }
+}
+
 /** The methods of a quantile that SQL can write. */
 export type QuantileMethod = 'linear' | 'inverted_cdf';
 
@@ -1610,26 +1641,26 @@ applyMixins(DateTruncOperation, [Equatable, Orderable]);
 export interface UntypedAggregateOperation extends Arithmetic<'unknown'>, Equatable<any>, Orderable<any>, StringPredicates {}
 applyMixins(UntypedAggregateOperation, [Arithmetic, Equatable, Orderable, StringPredicates]);
 
-export interface IntegerAggregateOperation extends Arithmetic<'integer'>, Equatable<number>, Orderable<number> {}
-applyMixins(IntegerAggregateOperation, [Arithmetic, Equatable, Orderable]);
+export interface IntegerAggregateOperation extends Arithmetic<'integer'>, Equatable<number>, Orderable<number>, Aggregates<IntegerAggregateOperation> {}
+applyMixins(IntegerAggregateOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
 
-export interface DoubleAggregateOperation extends Arithmetic<'double'>, Equatable<number>, Orderable<number> {}
-applyMixins(DoubleAggregateOperation, [Arithmetic, Equatable, Orderable]);
+export interface DoubleAggregateOperation extends Arithmetic<'double'>, Equatable<number>, Orderable<number>, Aggregates<DoubleAggregateOperation> {}
+applyMixins(DoubleAggregateOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
 
-export interface DecimalAggregateOperation extends Arithmetic<'decimal'>, Equatable<number>, Orderable<number> {}
-applyMixins(DecimalAggregateOperation, [Arithmetic, Equatable, Orderable]);
+export interface DecimalAggregateOperation extends Arithmetic<'decimal'>, Equatable<number>, Orderable<number>, Aggregates<DecimalAggregateOperation> {}
+applyMixins(DecimalAggregateOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
 
-export interface StringAggregateOperation extends Equatable<string>, StringPredicates {}
-applyMixins(StringAggregateOperation, [Equatable, StringPredicates]);
+export interface StringAggregateOperation extends Equatable<string>, StringPredicates, Extremes<StringAggregateOperation> {}
+applyMixins(StringAggregateOperation, [Equatable, StringPredicates, Extremes]);
 
 export interface BooleanAggregateOperation extends Equatable<boolean> {}
 applyMixins(BooleanAggregateOperation, [Equatable]);
 
-export interface DateAggregateOperation extends Equatable<DateValue>, Orderable<DateValue> {}
-applyMixins(DateAggregateOperation, [Equatable, Orderable]);
+export interface DateAggregateOperation extends Equatable<DateValue>, Orderable<DateValue>, Extremes<DateAggregateOperation> {}
+applyMixins(DateAggregateOperation, [Equatable, Orderable, Extremes]);
 
-export interface DateTimeAggregateOperation extends Equatable<DateValue>, Orderable<DateValue> {}
-applyMixins(DateTimeAggregateOperation, [Equatable, Orderable]);
+export interface DateTimeAggregateOperation extends Equatable<DateValue>, Orderable<DateValue>, Extremes<DateTimeAggregateOperation> {}
+applyMixins(DateTimeAggregateOperation, [Equatable, Orderable, Extremes]);
 
 export interface CountAllOperation extends Equatable<number>, Orderable<number> {}
 applyMixins(CountAllOperation, [Equatable, Orderable]);
@@ -1718,21 +1749,11 @@ export interface IntervalConstantOperation extends Equatable<Interval>, Orderabl
 applyMixins(IntervalConstantOperation, [Equatable, Orderable]);
 
 /** An aggregate that gives an interval: the smallest or largest of a group's. */
-export class IntervalAggregateOperation extends AggregateOperation {}
-
-/**
- * The smallest and largest of a group, for an expression that can be ordered but not summed. They are of the expression's
- * own type: the minimum of an interval is an interval.
- */
-export abstract class Extremes<A extends AggregateOperation> {
-  /** @internal The aggregate that gives the expression's own type. */
-  abstract aggregateKind(): AggregateConstructor<A>;
-
-  /** Smallest value in the group. */
-  min(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MIN, 'Min Expression'); }
-  /** Largest value in the group. */
-  max(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MAX, 'Max Expression'); }
+export class IntervalAggregateOperation extends AggregateOperation {
+  aggregateKind(): AggregateConstructor<IntervalAggregateOperation> { return IntervalAggregateOperation; }
 }
+export interface IntervalAggregateOperation extends Extremes<IntervalAggregateOperation> {}
+applyMixins(IntervalAggregateOperation, [Extremes]);
 
 /**
  * The time between two timestamps, `left - right`: an interval. It is compared with an `Interval` or another interval and

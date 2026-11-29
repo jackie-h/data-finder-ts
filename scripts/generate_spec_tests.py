@@ -62,9 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(aggregate_of_an_aggregate_alone_covers_every_employee|an_aggregate_of_the_reports_beside_an_aggregate_of_an_aggregate_of_them'
-     r'|average_of_the_counts_of_the_reports_by_manager|join_of_the_joined_names_of_the_reports|sum_of_the_sums_of_the_reports_ids_by_manager)$',
-     'an aggregate can be aggregated again over the groups of the query: sum().average(), join().join() (data-finder #315)'),
     (r'^a_query_is_joined_to_a_second_copy_of_itself_through_its_parent$',
      'the query in FROM is numbered before the ones joined to it (the SQL of the whole spec is checked now)'),
     (r'^chain_filter_the_groups', 'a condition on the groups of a grouped result is a HAVING of the select that groups (data-finder #319)'),
