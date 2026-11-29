@@ -11,6 +11,7 @@ import hashlib
 import json
 import shutil
 import tarfile
+import time
 import urllib.request
 from importlib.metadata import version
 from pathlib import Path
@@ -23,6 +24,19 @@ def specs_version() -> str:
     return version('data-finder')
 
 
+def _fetch(url: str, attempts: int = 4) -> bytes:
+    """The bytes of a URL, tried again a few times: a download that is cut off is not a reason to fail a build."""
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read()
+        except OSError:   # a URLError and a timeout are both OSErrors
+            if attempt == attempts - 1:
+                raise
+            time.sleep(2 ** attempt)
+    raise AssertionError('unreachable')
+
+
 def specs_dir() -> Path:
     """The `specs` folder of the data-finder-specs sdist of the installed data-finder's version, downloaded if it is not here yet."""
     wanted = specs_version()
@@ -30,13 +44,11 @@ def specs_dir() -> Path:
     marker = CACHE / 'VERSION'
     if target.is_dir() and marker.is_file() and marker.read_text().strip() == wanted:
         return target
-    with urllib.request.urlopen(f'https://pypi.org/pypi/data-finder-specs/{wanted}/json') as response:
-        files = json.load(response)['urls']
+    files = json.loads(_fetch(f'https://pypi.org/pypi/data-finder-specs/{wanted}/json'))['urls']
     (sdist,) = [f for f in files if f['packagetype'] == 'sdist']
     CACHE.mkdir(exist_ok=True)
     archive = CACHE / sdist['filename']
-    with urllib.request.urlopen(sdist['url']) as response:
-        archive.write_bytes(response.read())
+    archive.write_bytes(_fetch(sdist['url']))
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     if digest != sdist['digests']['sha256']:
         archive.unlink()
