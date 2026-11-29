@@ -1128,12 +1128,16 @@ export function columnType(element: RelationalOperationElement | Attribute): str
     if (element.operator === AggregateOperator.BOOL_AND || element.operator === AggregateOperator.BOOL_OR) return 'BOOLEAN';
     return 'DOUBLE';
   }
-  if (element instanceof WindowFunctionOperation) return element.element ? columnType(element.element) : 'BIGINT';
+  if (element instanceof WindowFunctionOperation) {
+    if (element.func === WindowFunction.CUME_DIST || element.func === WindowFunction.PERCENT_RANK) return 'DOUBLE';   // a relative rank
+    return element.element ? columnType(element.element) : 'BIGINT';
+  }
   if (element instanceof ConstantOperation) return CONSTANT_TYPES.find(([kind]) => element instanceof kind)?.[1] ?? 'VARCHAR';
   if (element instanceof CaseOperation) return columnType(element.then);
   if (element instanceof ConcatOperation || element instanceof StringFunctionOperation) return 'VARCHAR';
   if (element instanceof DateExtractOperation || element instanceof DateDiffOperation) return 'BIGINT';
-  if (element instanceof DateArithmeticOperation || element instanceof DateTruncOperation) return columnType(element.element);
+  if (element instanceof DateTruncOperation) return 'DATE';   // written as CAST(DATE_TRUNC(...) AS DATE): a date, of a date or a timestamp
+  if (element instanceof DateArithmeticOperation) return columnType(element.element);
   if (element instanceof ScalarFunctionOperation) return columnType(element.element); // an untyped one, such as orElse: what it is applied to
   if (element instanceof ArithmeticOperation) return 'DOUBLE'; // one of unknown kind
   if (element instanceof Operation) return 'BOOLEAN'; // a condition shown as a column
