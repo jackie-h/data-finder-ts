@@ -12,16 +12,17 @@ import type { FinderResult, ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
 
-let _examplesDir: string | undefined;
+let _specsDir: string | undefined;
 
-/** Path of a CSV/markdown file shipped in the Python `datafinder_examples` package. */
+/** The `specs` folder of the `data-finder-specs` package (models/, mappings/, data/ and a folder for each suite), downloaded the first time. */
+export function specsDir(): string {
+  _specsDir ??= execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' }).trim();
+  return _specsDir;
+}
+
+/** Path of a CSV file of rows in `data-finder-specs`. */
 export function examplePath(file: string): string {
-  _examplesDir ??= execFileSync(
-    'uv',
-    ['run', 'python', '-c', 'import datafinder_examples, os; print(os.path.dirname(datafinder_examples.__file__))'],
-    { encoding: 'utf8' },
-  ).trim();
-  return path.join(_examplesDir, file);
+  return path.join(specsDir(), 'data', file);
 }
 
 /** What the seeds of the specs load their tables through: a DuckDB connection, or a target that loads a CSV its own way (Spark). */
@@ -45,12 +46,16 @@ export const ts = (iso: string): Temporal => new Temporal(iso);
 export interface Expectation {
   columns: string[];
   rows: unknown[][];
-  /** Fragment that must appear in the generated SQL. */
+  /** The full SQL the finder writes (the `.duckdb.sql` file of the spec: what it writes before DuckDB adapts it). */
   sql?: string;
+  /** Fragment that must appear in the generated SQL. */
+  sqlContains?: string;
   /** Fragment that must not appear in the generated SQL. */
   unexpectedSql?: string;
   /** Why the expectation does not apply to the GraphQL backend; the GraphQL specs skip it. */
   skipGraphql?: string;
+  /** Why the expectation does not apply to Spark; the Spark specs skip it. */
+  skipSpark?: string;
   /** Why no finder query can ask this (the TPC-BiH cases the finders cannot express); the test is skipped. */
   skip?: string;
   /** Floating point values are compared to a relative 1e-9: the last digits of an aggregate depend on the order of its rows. */
@@ -118,9 +123,11 @@ export async function runExpectation(
 ): Promise<void> {
   if (backend === 'duckdb') {
     recordSql(result);
-    // the fragments are of the SQL the finder writes, which is Postgres: each database it is translated for spells a few things its own way
-    const sql = result.toSql('postgres');
-    if (expected.sql !== undefined) expect(sql).toContain(expected.sql);
+    // the SQL the spec expects is what the finder writes before an engine adapts it to its own (Postgres): the whole of it, and the fragments
+    // it holds and does not hold
+    const sql = result.toSql('postgres').trim();
+    if (expected.sql !== undefined && sql !== expected.sql) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
+    if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }
 

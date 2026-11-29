@@ -19,3 +19,4 @@ tests/generated_graphql/
 tests/.tpch-bih-data/
 .spec-sql/
 .spark/
+.specs/

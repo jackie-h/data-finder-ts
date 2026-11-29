@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
 import { TradeFinder } from './generated_examples/finance/TradeFinder';
@@ -87,7 +87,7 @@ describe('companies against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.companies(conn);
+    await loadSuite(conn, 'companies');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 
@@ -144,7 +144,7 @@ describe('orgchart against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.orgchart(conn);
+    await loadSuite(conn, 'orgchart');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 
@@ -164,7 +164,7 @@ describe('finance against DuckDB', () => {
     instance = await DuckDBInstance.create(':memory:');
     conn = await instance.connect();
     registerDuckDb(conn);
-    await seeds.finance_numeric(conn);
+    await loadSuite(conn, 'finance_numeric');
   });
   afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
 

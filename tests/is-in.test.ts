@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
-import { seeds } from './spec-seeds';
+import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect, buildServerArgs } from '../src/datafinder/graphql-runner';
@@ -70,7 +70,7 @@ describe('DuckDB', () => {
     registerDuckDb(conn);
     await conn.run('CREATE TABLE people (id INTEGER, first_name VARCHAR)');
     await conn.run("INSERT INTO people VALUES (1, 'John'), (2, 'Peter'), (3, 'Mary'), (4, NULL)");
-    await seeds.companies(conn);
+    await loadSuite(conn, 'companies');
   });
 
   afterAll(() => {

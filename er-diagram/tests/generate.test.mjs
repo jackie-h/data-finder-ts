@@ -1,12 +1,12 @@
 // Tests for the ER diagram generator. Run with `npm test` (node:test, no extra dependencies).
 //  - fixtures/shop: a tiny model + mapping, showing the tool is independent of any particular model
-//  - data-finder.config.json: the real e2e model/mapping files in datafinder_examples
+//  - data-finder.config.json: the real e2e model/mapping files in data-finder-specs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -107,14 +107,15 @@ test("config is required", () => {
 // ---------- our e2e model/mapping files ----------
 const configPath = join(root, "data-finder.config.json");
 const config = JSON.parse(readFileSync(configPath, "utf8"));
-// the e2e files are the installed datafinder_examples package's markdown ("python:<package>" in the config)
-const dir = execFileSync("uv", ["run", "python", "-c", `import importlib, os; print(os.path.dirname(importlib.import_module("${config.dir.replace("python:", "")}").__file__))`],
-  { cwd: repo, stdio: "pipe" }).toString().trim();
-const key = m => m.replace(/\.md$/, "");
+// the e2e files are the markdown of the data-finder-specs package (the config's `dir` is where it is unpacked; this fetches it the first time)
+execFileSync("uv", ["run", "python", "scripts/specs_source.py"], { cwd: repo, stdio: "pipe" });
+const dir = resolve(root, config.dir);
+const key = m => basename(m).replace(/\.md$/, "");
 
 test("config covers every e2e model and database mapping file", () => {
   const listed = new Set([...config.models, ...config.mappings]);
-  const files = readdirSync(dir).filter(f => f.endsWith(".md") && !f.endsWith("_graphql_mapping.md"));   // GraphQL mappings have no tables to draw
+  const files = ["models", "mappings"].flatMap(folder => readdirSync(join(dir, folder)).map(f => `${folder}/${f}`))
+    .filter(f => f.endsWith(".md") && !f.endsWith("_graphql_mapping.md"));   // GraphQL mappings have no tables to draw
   assert.deepEqual(files.filter(f => !listed.has(f)), [], "markdown files in the e2e folder missing from the config");
   assert.deepEqual([...listed].filter(f => !existsSync(join(dir, f))), [], "config lists files that do not exist");
 });

@@ -14,7 +14,7 @@ supported-markers = [
 
 [[package]]
 name = "data-finder"
-version = "0.1.23"
+version = "0.1.24"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
@@ -22,9 +22,9 @@ dependencies = [
     { name = "pandas", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "sqlglot", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/5f/ed10be6dfcfc268542c52e4e4f66ab4942e2b45c3f0b400c7a6bd7749cbd/data_finder-0.1.23.tar.gz", hash = "sha256:92a077679504c7f95ea3f1dfeb60e3f34f624205380b253a5a8bec153d73dbe9", size = 346982, upload-time = "2026-11-22T14:28:15.581Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/20/ce/993b35a9bdedcc97b73b0c1b3d07f9b8ea499417c6b3d6771670146411e2/data_finder-0.1.24.tar.gz", hash = "sha256:dcaa80f3a6ce550cc8805f6dd195ffa3464265f5dc1302e5499df1fef712618e", size = 226534, upload-time = "2026-11-29T01:40:34.725Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/34/54/16637053b0587bcb7a9b111d940911350e28c9a7477862eb94b732c0686f/data_finder-0.1.23-py3-none-any.whl", hash = "sha256:bb73b84575bcc7b49a52489e56c7c641d18858044a61a35969c7c8f8fda49041", size = 382984, upload-time = "2026-11-22T14:28:13.91Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/95/b785d4f078b7f03345bf032be0c747226ebe8b7842aa07de9d8a8f159151/data_finder-0.1.24-py3-none-any.whl", hash = "sha256:b81d0640315c839a2d3a19e2b75483e4f4c83be0a22fe12ec1a292b01704934a", size = 212385, upload-time = "2026-11-29T01:40:33.063Z" },
 ]
 
 [package.optional-dependencies]
@@ -49,7 +49,7 @@ spark = [
 
 [package.metadata]
 requires-dist = [
-    { name = "data-finder", extras = ["markdown"], specifier = ">=0.1.23" },
+    { name = "data-finder", extras = ["markdown"], specifier = ">=0.1.24" },
     { name = "duckdb", specifier = ">=1.0,<2" },
     { name = "pyspark", marker = "extra == 'spark'", specifier = "==3.5.9" },
     { name = "pytest", specifier = ">=9.0.0" },
@@ -373,9 +373,9 @@ wheels = [
 
 [[package]]
 name = "sqlglot"
-version = "30.27.0"
+version = "30.35.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5b/d8/322dee46e3fd283a3b249a22e4f369693f9aad9fdc714df66b815882e99e/sqlglot-30.27.0.tar.gz", hash = "sha256:10617b2beee196e88a310c6a5348482248bf10ac01c6ade22128bf4a690ec0ee", size = 6172431, upload-time = "2026-10-30T18:18:59.13Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/4d/4d544c0ecc71c6decd643297c9ca8150aaa3477e285ccc50bc7549b1eb04/sqlglot-30.35.0.tar.gz", hash = "sha256:cca0d94bd12026184b0ba9f0f9c78a34a932d730a598de7893de448debb0149d", size = 6295274, upload-time = "2026-11-24T20:15:24.424Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8f/88/fb7ce53c23e171ad059fd3a5ff6889399da2804cf0cfda2a10c64f32fdf7/sqlglot-30.27.0-py3-none-any.whl", hash = "sha256:b630686fc167762e20960ad3d007ad03d81af0a804c9f7d117f1fe06433c839e", size = 801972, upload-time = "2026-10-30T18:18:57.65Z" },
+    { url = "https://files.pythonhosted.org/packages/13/4e/71e145862b2925aea5020d19fcf47a4a2683cf6a3ff5cdd1e296aad7e552/sqlglot-30.35.0-py3-none-any.whl", hash = "sha256:136757a9845f4225f25613b26fc4e778e679c7a40b15bcc9b84e61bfc50c6dd8", size = 846417, upload-time = "2026-11-24T20:15:22.11Z" },
 ]
