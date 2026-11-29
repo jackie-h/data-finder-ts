@@ -91,7 +91,9 @@ The SQL the generator writes is Postgres, which is ANSI SQL wherever ANSI has th
 | join a group's values | `STRING_AGG(x, ',' ORDER BY …)` | same | `ARRAY_JOIN(TRANSFORM(ARRAY_SORT(COLLECT_LIST(…), comparator), …), ',')`: Spark 3.5 has no `LISTAGG` |
 | ISO day of the week (Monday is 1) | `EXTRACT(ISODOW FROM x)` | same | `EXTRACT(DOW_ISO FROM x)` |
 | a distance of a vector | pgvector's `COSINE_DISTANCE(x, CAST(ARRAY[…] AS VECTOR(n)))` | `ARRAY_COSINE_DISTANCE` over a `FLOAT[n]`, cast to a double | arithmetic over `ARRAY<FLOAT>` |
-| `diffDays` and the others | `EXTRACT`, `DATE_TRUNC` and `CAST` | same | the same, with `DATEDIFF(DAY, ...)` for days (a date minus a date is an interval in Spark) and `UNIX_SECONDS` for hours, minutes and seconds |
+| `diffDays` and the others | `EXTRACT`, `DATE_TRUNC` and `CAST`; the days are the `DAY` of the interval between the dates as timestamps | same | the same, with `UNIX_SECONDS` for hours, minutes and seconds (a timestamp minus a timestamp is an interval, which `EXTRACT(EPOCH)` cannot read) |
+| a date moved by days, months or years | `CAST(x + INTERVAL '7' DAY AS DATE)` (a date moved is a timestamp in Postgres and DuckDB, so it is cast back) | same | same |
+| the order of a percentile's values | `ASC`, `DESC` | same | `ASC NULLS LAST`, `DESC NULLS FIRST`: where a missing value goes in Postgres |
 | a regular expression | `x ~ p` | `REGEXP_MATCHES(x, p)` | `REGEXP_LIKE(x, p)` |
 | a selected float | `CAST(1.5 AS DOUBLE PRECISION)` | `CAST(1.5 AS DOUBLE)` | `CAST(1.5 AS DOUBLE)` |
 

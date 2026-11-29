@@ -6,6 +6,7 @@ import { SparkSession } from 'ts-spark-connector';
 import { DEFAULT_TIMEOUT_MS, QueryRunner, QueryTarget, registerRunner, clearRunner } from '../src/datafinder/runner';
 import { toSql } from '../src/datafinder/sql-generator';
 import type { Attribute } from '../src/datafinder/attribute';
+import { Interval } from '../src/model/relational';
 import type { Table, SortOperation, RelationalOperationElement, Operation } from '../src/model/relational';
 import type { SeedTarget } from './spec-harness';
 
@@ -17,6 +18,8 @@ export function sparkSession(url: string = SPARK_CONNECT_URL): SparkSession {
 
 /** A value as the specs expect it: a BIGINT is a number, and a decimal, which the client gives as text, is a number too. */
 function value(raw: unknown, type: string): unknown {
+  // an interval is a number of microseconds
+  if (/interval/i.test(type) && (typeof raw === 'bigint' || typeof raw === 'number')) return new Interval(Number(raw) / 1000);
   if (typeof raw === 'bigint') return Number(raw);
   if (typeof raw === 'string' && type.startsWith('decimal')) return Number(raw);
   return raw;
