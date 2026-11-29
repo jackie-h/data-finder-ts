@@ -4,7 +4,7 @@
  * The specs in tests/specs/ are generated from those Python specs by scripts/generate_spec_tests.py.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect } from 'vitest';
 import { DuckDBConnection } from '@duckdb/node-api';
@@ -16,7 +16,13 @@ let _specsDir: string | undefined;
 
 /** The `specs` folder of the `data-finder-specs` package (models/, mappings/, data/ and a folder for each suite), downloaded the first time. */
 export function specsDir(): string {
-  _specsDir ??= execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' }).trim();
+  if (_specsDir === undefined) {
+    const unpacked = path.join(__dirname, '..', '.specs', 'specs');
+    // downloaded already: the folder is there, and `uv run` is for the first time, and for a version that is not the one that is here
+    _specsDir = existsSync(path.join(unpacked, '..', 'VERSION')) && process.env.SPECS_REFRESH === undefined
+      ? unpacked
+      : execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' }).trim();
+  }
   return _specsDir;
 }
 
