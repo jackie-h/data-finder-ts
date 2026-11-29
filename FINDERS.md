@@ -341,6 +341,16 @@ The condition is in the `ON` of the join of the navigation, not in the `WHERE`. 
 
 Read the columns from a filtered navigation to read them from one join. A filter whose condition is the same as one already made on that navigation is that filtered navigation, so the filter can be written out for each column and still be one join. Conditions are the same when they say the same thing the same way: the same operations over the same columns and values, so `isIn(['Hoboken', 'New York'])` and `isIn(['New York', 'Hoboken'])` are two joins. A condition that says something else is a join of its own, so two different filters on one navigation are two joins. A filter of a filtered navigation holds both conditions, a filter on a navigation below another filters that join, and the condition is ANDed with the condition a mapping gives the join, and, on a milestoned class, with its milestoning at the dates of the query. A to-one milestoned step reached through another milestoned step that the filter and the columns both read is joined once for the filter and again for the columns, as Legend joins it. The GraphQL finder cannot filter a to-one navigation: only a list takes a `where`.
 
+A condition can read through another navigation: `pf.locations().filter(each => each.region().name().eq('East'))`. The region is joined from the locations, so after them, and its condition cannot be in the `ON` of the join to the locations. The navigation is then read from a query of its own, in which the steps below it are joined and the condition is the `WHERE`:
+
+```sql
+SELECT t0.name, t1.place FROM geo.people AS t0
+LEFT OUTER JOIN (SELECT t2.person_id AS "person_id", t2.place AS "place" FROM geo.locations AS t2
+                 LEFT OUTER JOIN geo.regions AS t3 ON (t3.id = t2.region_id) WHERE t3.name = 'East') AS t1 ON (t0.id = t1.person_id)
+```
+
+A person with no location that holds is still a row, as before.
+
 ### Dates for a navigation
 
 A related-finder accessor takes the dates it is read at as a second argument, when they are not the query's: `tf.account(undefined, { processingTime: '2023-12-01 12:00:00' }).name()`. The first argument is the property values to filter by (see Filtering a join by property). The dates are used for the milestoned table the navigation reaches and for every step below it unless that step is given its own. A date given to a navigation is a point in time, so it ends a range the query asked for. `businessDate` and `processingTime` take a `Date` or a string.

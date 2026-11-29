@@ -789,7 +789,102 @@ function deriveJoins(
       dates.businessDate, dates.processingDatetime, [new Alias(right, right.name)], node.join.table, condition,
       [], [], undefined, dates.businessDateTo, true, undefined, undefined, dates.processingDatetimeTo));
   }
+  // a step whose filter reads through a step below it is read from a query of its own, in which the steps below it are joined and the
+  // filter is the WHERE: the step below is joined from it, so after it, and its condition cannot be in the ON of the join to it
+  const expressions = [...columns, ...groupBy, ...orderBy, op, having];
+  for (const node of filtersReadingThroughSteps(withAncestors(requiredJoinNodes(expressions)))) {
+    subSelects.set(node, filterSubSelect(node, expressions, [...joinFilters.keys()], asOf));
+  }
   return { joinFilters, subSelects };
+}
+
+/** Whether `step` is one of the steps below `node`, the one it is joined from or one joined from that. */
+function isBelow(step: JoinTreeNodeOperation | undefined, node: JoinTreeNodeOperation): boolean {
+  for (let each = step?.parent; each !== undefined; each = each.parent) if (each === node) return true;
+  return false;
+}
+
+/**
+ * The steps whose filter reads through a step below them (the region of a location, in a filter on the locations). The condition cannot
+ * be in the ON of the step's join, as the step below is joined from it and so after it.
+ */
+function filtersReadingThroughSteps(nodes: Iterable<JoinTreeNodeOperation>): JoinTreeNodeOperation[] {
+  const found: JoinTreeNodeOperation[] = [];
+  for (const node of nodes) {
+    if (node.join.filter === undefined) continue;
+    if ([...requiredJoinNodes([node.join.filter])].some(below => isBelow(below, node))) found.push(node);
+  }
+  return found;
+}
+
+/**
+ * `SELECT <the columns the query reads of the step> FROM <its table> <the steps its filter reads through> WHERE <its filter>`.
+ *
+ * The columns are the ones the join to it is made on, the ones the query reads through it, and the ones the steps below it are joined on.
+ * In the query the step reads its filter from, the step is the root and the steps below it have no step above them.
+ */
+function filterSubSelect(
+  node: JoinTreeNodeOperation,
+  expressions: (RelationalOperationElement | undefined)[],
+  joinedNodes: JoinTreeNodeOperation[],
+  asOf: AsOf,
+): QuerySpecification {
+  const table = node.join.table;
+  const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+  /** The column of the table itself, as the query that reads the table names it. */
+  const own = (column: Column): Column => new Column(column.name, column.type, table, column.primaryKey, column.nullable);
+  const stepOf = (old: JoinTreeNodeOperation): JoinTreeNodeOperation => {
+    let step = steps.get(old);
+    if (step === undefined) {
+      if (old.parent === undefined) throw new Error('A step below the step has a step above it');
+      step = new JoinTreeNodeOperation(old.join, old.parent === node ? undefined : stepOf(old.parent), old.many, old.optional,
+        old.businessDate, old.processingDatetime);
+      steps.set(old, step);
+    }
+    return step;
+  };
+  const reroot = (op: RelationalOperationElement): RelationalOperationElement => {
+    if (op instanceof Attribute || op instanceof ColumnWithJoin) {
+      const column = op instanceof Attribute ? op.column() : op.column;
+      const parent = op instanceof Attribute ? op.parent() : op.parent;
+      if (parent === node) return own(column);
+      if (parent === undefined || !isBelow(parent, node)) {
+        throw new Error(`A filter of a step that reads through another step reads only that step and the steps below it, not ${column.name}`);
+      }
+      return new ColumnWithJoin(column, stepOf(parent));
+    }
+    if (op instanceof Column || op instanceof Relation) return op;
+    const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
+    for (const [name, value] of Object.entries(op)) {
+      if (value instanceof RelationalOperationElement) copied[name] = reroot(value);
+      else if (Array.isArray(value)) copied[name] = value.map(each => (each instanceof RelationalOperationElement ? reroot(each) : each));
+    }
+    return copied as unknown as RelationalOperationElement;
+  };
+
+  // what the query reads of the other steps' filters, as well as of its own columns, is read through this step too
+  const read = [...expressions, ...joinedNodes.filter(other => other !== node).map(other => other.join.filter)];
+  const columns = new Map<string, Column>();
+  for (const column of node.join.columns()) if (node.join.isTarget(column) && !columns.has(column.name)) columns.set(column.name, column);
+  const refs: RefVisitor = ref => {
+    if ((ref instanceof Attribute ? ref.parent() : ref.parent) !== node) return;
+    const column = ref instanceof Attribute ? ref.column() : ref.column;
+    if (!columns.has(column.name)) columns.set(column.name, column);
+  };
+  for (const expression of read) walkRefs(expression, refs);
+  for (const below of withAncestors(requiredJoinNodes(read))) {
+    if (below.parent !== node) continue;
+    for (const column of below.join.columns()) if (!below.join.isTarget(column) && !columns.has(column.name)) columns.set(column.name, column);
+  }
+  const selected = [...columns.values()].map(column => new Alias(own(column), column.name));
+  const values = node.join.filterKwargs;
+  let condition: RelationalOperationElement = reroot(node.join.filter!);
+  if (Object.keys(values).length > 0) {
+    condition = new LogicalOperation(condition as Operation, LogicalOperator.AND, buildJoinFilterFromProperties(undefined, values, node.join.filterColumnMap));
+  }
+  const dates = datesForNode(node, asOf.businessDate, asOf.businessDateTo, asOf.processingDatetime, asOf.processingDatetimeTo);
+  return buildQuerySpecification(dates.businessDate, dates.processingDatetime, selected, table, condition,
+    [], [], undefined, dates.businessDateTo, false, undefined, undefined, dates.processingDatetimeTo);
 }
 
 /** What was asked of the rows of a query, and what the dates it reads them as of add to that. */
@@ -1589,9 +1684,10 @@ class SQLQueryGenerator {
     const targetAlias = this._tableAliasForTable(join.target, key);
     // a sub-select carries the step's filter itself, so it is not repeated in the ON clause
     const queryFilter = targetAlias.relation instanceof OrderedQuerySpecification ? undefined : this._joinFilters.get(node);
-    const filterOp = join.filter !== undefined && queryFilter !== undefined
-      ? new LogicalOperation(join.filter as Operation, LogicalOperator.AND, queryFilter)
-      : join.filter ?? queryFilter;
+    const filterOp = this._subSelects.has(node) ? undefined
+      : join.filter !== undefined && queryFilter !== undefined
+        ? new LogicalOperation(join.filter as Operation, LogicalOperator.AND, queryFilter)
+        : join.filter ?? queryFilter;
     const condition = this.buildFilter(this._sided(join.operation, node));
     this._join.push(new Join(join.kind, targetAlias, condition, filterOp === undefined ? undefined : this.buildFilter(filterOp)));
   }
