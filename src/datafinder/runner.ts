@@ -27,7 +27,9 @@ import {
   ScalarFunction,
   ScalarFunctionOperation,
   VECTOR_METRICS,
+  AggregateOperation,
   ComparisonOperation,
+  CountAllOperation,
   LogicalOperation,
   Operation,
   SortOperation,
@@ -356,6 +358,32 @@ export class FinderResult {
   }
 
   /**
+   * What this result shows, by the name that reads it, when it groups and nothing comes after the grouping (no distinct, order, offset or
+   * limit): a condition on those columns is a HAVING, written over what each column is, a grouping column or an aggregate. Nothing when a
+   * column is a window, or is anything but a column, a constant, arithmetic, a function or an aggregate of them.
+   * @internal
+   */
+  shownGrouped(): Map<string, RelationalOperationElement | Attribute> | undefined {
+    const query = this._query;
+    if (stage(query) !== 0 || query.groupBy.length === 0) return undefined;
+    const shown = new Map<string, RelationalOperationElement | Attribute>();
+    for (const column of query.columns) {
+      let element: RelationalOperationElement | Attribute = column;
+      while (element instanceof Alias) element = element.element;
+      const simple = element instanceof Attribute || element instanceof ColumnWithJoin || element instanceof Column
+        || element instanceof ConstantOperation || element instanceof ArithmeticOperation || element instanceof ScalarFunctionOperation
+        || element instanceof ComparisonOperation || element instanceof LogicalOperation || element instanceof AggregateOperation
+        || element instanceof CountAllOperation;
+      if (!simple) return undefined;
+      if (containsAggregateOrWindow(element) && !containsAggregate(element)) return undefined;   // a window cannot be in a HAVING
+      const name = columnName(column);
+      if (shown.has(name)) return undefined;
+      shown.set(name, element);
+    }
+    return shown;
+  }
+
+  /**
    * What a step makes of the columns of the select, or nothing when one of them is something that has not what a column of a
    * relation has (a method of an attribute): it is then read as a column of the select.
    * @internal
@@ -408,6 +436,14 @@ export class FinderResult {
       if (op !== undefined) {
         const asked = this._query.filter;
         return this._folded({ filter: asked instanceof NoOperation ? op : asked instanceof Operation ? asked.and(op) : op });
+      }
+    }
+    const grouped = this.shownGrouped();
+    if (grouped !== undefined) {
+      const op = this.tryFolded(() => together(rowOf(grouped)));
+      if (op !== undefined) {   // a condition of the groups is a HAVING of the select that groups, not a select over it
+        const asked = this._query.having;
+        return this._folded({ having: asked === undefined ? op : asked.and(op) as Operation });
       }
     }
     return this.step([...this.relation().attributes.values()], together(this.row()));
