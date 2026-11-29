@@ -1,9 +1,6 @@
 /** constant() selects a fixed value next to the columns. Mirrors TestConstantColumns and the Python companies specs. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
@@ -57,28 +54,6 @@ const cases: Case[] = [
     [['Acme Corp', 1]]],
   ['constant column with a filter and no matches', f => f.findAll([f.name(), constant('x').alias('X')], f.name().eq('Nobody')), []],
 ];
-
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-  for (const [name, query, expected] of cases) {
-    it(name, async () => { expect(await query(new CompanyFinder()).toRows()).toEqual(expected); });
-  }
-
-  it('renders the constant', () => {
-    const f = new CompanyFinder();
-    expect(f.findAll([f.name(), constant('Hello').alias('Greeting')]).toSql()).toContain(`'Hello' AS "Greeting"`);
-  });
-});
 
 describe('against GraphQL', () => {
   let server: http.Server;

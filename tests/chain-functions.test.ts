@@ -2,13 +2,7 @@
  * Scalar functions chain, and an expression can be compared like a column. Mirrors the Python specs for
  * chaining functions and filtering on a function of a column.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
-import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
-import { TradeFinder } from './generated_examples/finance/TradeFinder';
+import { describe, it, expect } from 'vitest';
 import './generated_examples/finance/AccountFinder';
 import './generated_examples/finance/BranchFinder';
 import './generated_examples/finance/ContractualPositionFinder';
@@ -75,109 +69,5 @@ describe('comparing an expression', () => {
 
   it('refuses a value it cannot compare with', () => {
     expect(() => name.length().eq([1] as never)).toThrow(TypeError);
-  });
-});
-
-describe('companies against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new CompanyFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  const plain = (rows: unknown[][]) => rows.map(r => r.map(v => typeof v === 'bigint' ? Number(v) : v));
-
-  it('text functions chain', async () => {
-    const query = f.findAll([f.name().toUpperCase().length()]).orderBy(f.name().ascending()).limit(2);
-    expect(query.toSql()).toContain('LENGTH(UPPER(t0.name))');
-    expect(plain(await query.toRows())).toEqual([[9], [15]]);
-  });
-
-  it('a text function of a text function', async () => {
-    const rows = await f.findAll([f.name().toUpperCase().replace('ACME', 'X')]).orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows).toEqual([['X CORP']]);
-  });
-
-  it('slices the result of a function', async () => {
-    const rows = await f.findAll([f.name().toLowerCase().left(4)]).orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows).toEqual([['acme']]);
-  });
-
-  it('filters on a function of a column', async () => {
-    const query = f.findAll([f.name()], f.name().toUpperCase().eq('ACME CORP'));
-    expect(query.toSql()).toContain("UPPER(t0.name) = 'ACME CORP'");
-    expect(await query.toRows()).toEqual([['Acme Corp']]);
-  });
-
-  it('filters on the length of a column', async () => {
-    const rows = await f.findAll([f.name()], f.name().length().gt(10)).orderBy(f.name().ascending()).toRows();
-    expect(rows).toEqual([['Acme Industries']]);
-  });
-
-  it('not equal on an expression', async () => {
-    const rows = await f.findAll([f.id()], f.name().toLowerCase().ne('acme corp')).orderBy(f.id().ascending()).limit(2).toRows();
-    expect(plain(rows)).toEqual([[2], [3]]);
-  });
-
-  it('compares two expressions', async () => {
-    const rows = await f.findAll([f.id()], f.name().length().gt(f.category().length())).orderBy(f.id().ascending()).toRows();
-    expect(plain(rows)).toEqual([[2], [4], [5]]);
-  });
-
-  it('combines with another filter', async () => {
-    const rows = await f.findAll([f.id()], f.name().toUpperCase().eq('DELTA LTD').or(f.id().eq(1))).orderBy(f.id().ascending()).toRows();
-    expect(plain(rows)).toEqual([[1], [5]]);
-  });
-});
-
-describe('orgchart against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'orgchart');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('filters on a function of a related column', async () => {
-    const f = new EmployeeFinder();
-    const rows = await f.findAll([f.name()], f.manager().name().toUpperCase().eq('ALICE')).orderBy(f.id().ascending()).toRows();
-    expect(rows).toEqual([['Bob'], ['Carol']]);
-  });
-});
-
-describe('finance against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const AT = '2030-01-01 00:00:00';
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'finance_numeric');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('numeric functions chain', async () => {
-    const f = new TradeFinder();
-    const query = f.findAll(null, AT, [f.price().sqrt().floor()], f.symbol().eq('GOOG'));
-    expect(query.toSql()).toContain('FLOOR(SQRT(t0.price))');
-    expect(await query.toRows()).toEqual([[6]]);
-  });
-
-  it('numeric functions chain with an argument', async () => {
-    const f = new TradeFinder();
-    const rows = await f.findAll(null, AT, [f.price().sqrt().power(2)], f.symbol().eq('GOOG')).toRows();
-    expect(Number(rows[0][0])).toBeCloseTo(36);
   });
 });

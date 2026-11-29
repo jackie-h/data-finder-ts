@@ -1,9 +1,6 @@
 /** distinct() returns each row once. Mirrors TestDistinct in the Python project and its companies specs. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
@@ -51,23 +48,6 @@ const cases: Case[] = [
   ['distinct applies before the limit', f => f.findAll([f.category()]).distinct()
     .orderBy(f.category().ascending()).limit(2), [['Finance'], ['Manufacturing']]],
 ];
-
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-  for (const [name, query, expected] of cases) {
-    it(name, async () => { expect(await query(new CompanyFinder()).toRows()).toEqual(expected); });
-  }
-});
 
 describe('against GraphQL', () => {
   let server: http.Server;

@@ -1,10 +1,5 @@
 /** A constant has the functions a column of its type has: `constant('Hello').length()`, `constant(16).sqrt()`. */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
-import { clearRunner } from '../src/datafinder/runner';
+import { describe, expect, it } from 'vitest';
 import { constant } from '../src/datafinder';
 import {
   DateArithmeticOperation, DateDiffOperation, DateExtractOperation, DateOnly, DateTruncOperation, NoOperation,
@@ -76,30 +71,5 @@ describe('functions of a constant', () => {
       constant(new DateOnly('2024-01-31')).hour();
     };
     expect(refused).toBeTypeOf('function');
-  });
-});
-
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-  it('a function of a constant is a column of the result', async () => {
-    const f = new CompanyFinder();
-    const rows = await f.findAll([
-      f.name(), constant('Hello').toUpperCase(), constant('Hello').length(), constant(16).sqrt(), constant(2).power(10),
-      constant(new DateOnly('2024-01-31')).year(), constant(new DateOnly('2024-01-31')).addDays(1),
-      constant(new Date('2024-01-31T08:55:10Z')).hour(),
-    ]).orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows.length).toBe(1);
-    expect(rows[0].slice(1, 6).map(String)).toEqual(['HELLO', '5', '4', '1024', '2024']);
-    expect(String(rows[0][7])).toBe('8');
   });
 });

@@ -1,10 +1,6 @@
 /** alias() names a column in the result. Mirrors TestAlias in the Python project. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { clearRunner, registerRunner } from '../src/datafinder/runner';
@@ -81,33 +77,6 @@ describe('alias of a condition', () => {
   it('a combined condition and a CASE can be named', () => {
     expect(toSql(null, null, [b.gt(1).or(b.lt(0)).alias('Odd')], table, new NoOperation()))
       .toBe('SELECT t0.b > 1 OR t0.b < 0 AS "Odd" FROM t AS t0');
-  });
-});
-
-describe('alias against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-  it('names the result columns', async () => {
-    const f = new CompanyFinder();
-    const sql = f.findAll([f.name().alias('Company'), f.id().count().alias('N')]).groupBy(f.name()).toSql();
-    const result = await conn.runAndReadAll(sql);
-    expect(result.columnNames()).toEqual(['Company', 'N']);
-  });
-
-  it('works through a finder with a filter and sort on the original', async () => {
-    const f = new CompanyFinder();
-    const rows = await f.findAll([f.name().alias('Company')], f.name().isIn(['Acme Corp', 'Gamma LLC']))
-      .orderBy(f.name().ascending()).toRows();
-    expect(rows).toEqual([['Acme Corp'], ['Gamma LLC']]);
   });
 });
 

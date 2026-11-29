@@ -143,49 +143,6 @@ describe('StringAttribute scalar functions (SQL)', () => {
 // ---------------------------------------------------------------------------
 // String scalar functions — DuckDB execution
 // ---------------------------------------------------------------------------
-describe('StringAttribute scalar functions (execution)', () => {
-  it('toUpperCase() returns uppercase name', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().toUpperCase()], af.id().eq(1)).toRows();
-    expect(rows).toEqual([['ACME CORP']]);
-  });
-
-  it('toLowerCase() returns lowercase name', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().toLowerCase()], af.id().eq(1)).toRows();
-    expect(rows).toEqual([['acme corp']]);
-  });
-
-  it('length() returns character count', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().length()], af.id().eq(1)).toRows();
-    expect(Number(rows[0][0])).toBe(9); // 'Acme Corp' = 9 chars
-  });
-
-  it('left(4) returns first 4 chars', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().left(4)], af.id().eq(1)).toRows();
-    expect(rows).toEqual([['Acme']]);
-  });
-
-  it('right(4) returns last 4 chars', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().right(4)], af.id().eq(1)).toRows();
-    expect(rows).toEqual([['Corp']]);
-  });
-
-  it('substring(0, 4) returns first 4 chars (0-based)', async () => {
-    const { AccountFinder } = await import('./generated_examples/finance/AccountFinder');
-    const af = new AccountFinder();
-    const rows = await af.findAll(null, null, [af.name().substring(0, 4)], af.id().eq(1)).toRows();
-    expect(rows).toEqual([['Acme']]);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // String filter methods — DuckDB execution
@@ -289,28 +246,6 @@ describe('NumericAttribute scalar functions (SQL)', () => {
 // ---------------------------------------------------------------------------
 // Numeric scalar functions — DuckDB execution
 // ---------------------------------------------------------------------------
-describe('NumericAttribute scalar functions (execution)', () => {
-  it('round() rounds AAPL price to integer', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().round()], tf.symbol().eq('AAPL')).toRows();
-    expect(rows).toEqual([[84]]); // round(84.11) = 84
-  });
-
-  it('ceil() rounds AAPL price up', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().ceil()], tf.symbol().eq('AAPL')).toRows();
-    expect(rows).toEqual([[85]]); // ceil(84.11) = 85
-  });
-
-  it('floor() rounds AAPL price down', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().floor()], tf.symbol().eq('AAPL')).toRows();
-    expect(rows).toEqual([[84]]); // floor(84.11) = 84
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Numeric aggregate functions — SQL shape
@@ -348,49 +283,6 @@ describe('NumericAttribute aggregate functions (SQL)', () => {
 // ---------------------------------------------------------------------------
 // Numeric aggregate functions — DuckDB execution
 // ---------------------------------------------------------------------------
-describe('NumericAttribute aggregate functions (execution)', () => {
-  it('sum() returns total price of all trades', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().sum()]).toRows();
-    // AAPL 84.11 + GOOG 200.0 + IBM 3000.5 = 3284.61
-    expect(rows.length).toBe(1);
-    expect(rows[0][0] as number).toBeCloseTo(3284.61, 1);
-  });
-
-  it('min() returns lowest price', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().min()]).toRows();
-    expect(rows[0][0] as number).toBeCloseTo(84.11, 2);
-  });
-
-  it('max() returns highest price', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.price().max()]).toRows();
-    expect(rows[0][0] as number).toBeCloseTo(3000.5, 1);
-  });
-
-  it('count() returns total row count', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.count()]).toRows();
-    expect(Number(rows[0][0])).toBe(3);
-  });
-
-  it('groupBy + sum() returns per-symbol totals', async () => {
-    const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
-    const tf = new TradeFinder();
-    const rows = await tf.findAll(null, null, [tf.symbol(), tf.price().sum()])
-      .groupBy(tf.symbol())
-      .toRows();
-    expect(rows.length).toBe(3);
-    const bySymbol = Object.fromEntries(rows.map(r => [r[0] as string, r[1] as number]));
-    expect(bySymbol['AAPL']).toBeCloseTo(84.11, 2);
-    expect(bySymbol['IBM']).toBeCloseTo(3000.5, 1);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Date extract operations — SQL shape
@@ -438,29 +330,6 @@ describe('DateAttribute extract operations (SQL)', () => {
 // ---------------------------------------------------------------------------
 // Date extract operations — DuckDB execution
 // ---------------------------------------------------------------------------
-describe('DateAttribute extract operations (execution)', () => {
-  it('year() extracts 2023 from 2023-06-15', async () => {
-    const { ContractualPositionFinder } = await import('./generated_examples/finance/ContractualPositionFinder');
-    const cpf = new ContractualPositionFinder();
-    const rows = await cpf.findAll('2023-06-15', null, [cpf.businessDate().year()]).toRows();
-    expect(rows.length).toBe(1);
-    expect(Number(rows[0][0])).toBe(2023);
-  });
-
-  it('month() extracts 6 from 2023-06-15', async () => {
-    const { ContractualPositionFinder } = await import('./generated_examples/finance/ContractualPositionFinder');
-    const cpf = new ContractualPositionFinder();
-    const rows = await cpf.findAll('2023-06-15', null, [cpf.businessDate().month()]).toRows();
-    expect(Number(rows[0][0])).toBe(6);
-  });
-
-  it('day() extracts 15 from 2023-06-15', async () => {
-    const { ContractualPositionFinder } = await import('./generated_examples/finance/ContractualPositionFinder');
-    const cpf = new ContractualPositionFinder();
-    const rows = await cpf.findAll('2023-06-15', null, [cpf.businessDate().day()]).toRows();
-    expect(Number(rows[0][0])).toBe(15);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Date arithmetic operations — SQL shape

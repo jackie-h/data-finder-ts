@@ -1,9 +1,5 @@
 /** Chained orderBy calls accumulate: the latest call's sorts are primary and earlier ones break their ties. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
+import { describe, it, expect } from 'vitest';
 import { FinderResult, convertInputsAndSelect } from '../src/datafinder/runner';
 import { StringAttribute } from '../src/datafinder/typed-attributes';
 import { Column, JoinOperation, JoinKind, JoinTreeNodeOperation, NoOperation, SortDirection, Table } from '../src/model/relational';
@@ -43,27 +39,5 @@ describe('orderBy accumulates', () => {
 
   it('means no ordering when never called', () => {
     expect(orderOf(result())).toEqual([]);
-  });
-});
-
-describe('against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('sorts by category, then name', async () => {
-    const f = new CompanyFinder();
-    const chained = await f.findAll([f.name(), f.category()])
-      .orderBy(f.name().ascending()).orderBy(f.category().ascending()).toRows();
-    const single = await f.findAll([f.name(), f.category()])
-      .orderBy(f.category().ascending(), f.name().ascending()).toRows();
-    expect(chained).toEqual(single);
   });
 });

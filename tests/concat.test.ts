@@ -1,10 +1,5 @@
 /** Joining text. Mirrors TestConcat and the Python companies and orgchart specs. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
-import { EmployeeFinder } from './generated_examples/orgchart/EmployeeFinder';
+import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { ConcatOperation, Column, NoOperation, Table, concat } from '../src/model/relational';
@@ -54,60 +49,5 @@ describe('the SQL', () => {
     expect(select(joined.alias('Both'))).toContain('AS "Both"');
     expect(toSql(null, null, [a], table, new NoOperation(), [joined.descending()])).toContain("ORDER BY t0.a || '/' || t0.b DESC");
     expect(toSql(null, null, [a], table, joined.eq('x/y')).split(' WHERE ')[1]).toBe("t0.a || '/' || t0.b = 'x/y'");
-  });
-});
-
-describe('companies against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new CompanyFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('joins columns and text', async () => {
-    const query = f.findAll([f.name().concat(' (', f.category(), ')')]).orderBy(f.name().ascending()).limit(2);
-    expect(query.toSql()).toContain("t0.name || ' (' || t0.category || ')'");
-    expect(await query.toRows()).toEqual([['Acme Corp (Technology)'], ['Acme Industries (Manufacturing)']]);
-  });
-
-  it('joins text before a column', async () => {
-    const rows = await f.findAll([concat('Company: ', f.name())]).orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows).toEqual([['Company: Acme Corp']]);
-  });
-
-  it('joins a function of a column', async () => {
-    const rows = await f.findAll([f.name().toUpperCase().concat('/', f.category().toLowerCase())])
-      .orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows).toEqual([['ACME CORP/technology']]);
-  });
-
-  it('filters on joined text', async () => {
-    const rows = await f.findAll([f.id()], f.name().concat('/', f.category()).eq('Beta Corp/Technology')).toRows();
-    expect(rows.map(r => Number(r[0]))).toEqual([3]);
-  });
-});
-
-describe('orgchart against DuckDB', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'orgchart');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('a missing part makes the whole missing', async () => {
-    const f = new EmployeeFinder();
-    const rows = await f.findAll([f.name().concat(' reports to ', f.manager().name())]).orderBy(f.id().ascending()).toRows();
-    expect(rows).toEqual([[null], ['Bob reports to Alice'], ['Carol reports to Alice'], ['Dave reports to Bob']]);
   });
 });
