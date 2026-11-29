@@ -7,10 +7,12 @@ in `query_text`), the finder and mapping it reads, and the checks; `<name>.csv` 
 the rows) and `<name>.<backend>.sql` the full SQL that a backend must write. This script translates each query to the equivalent call on the
 generated TypeScript finders and writes, for each suite:
 
-    tests/specs/cases/<suite>.ts    the queries, shared by the DuckDB, GraphQL and Spark tests; what a spec expects (its CSV, its SQL, its
+    tests/generated_specs/cases/<suite>.ts    the queries, shared by the DuckDB, GraphQL and Spark tests; what a spec expects (its CSV, its SQL, its
                                     skips) is not written here: the test reads the files of the spec (tests/spec-files.ts)
-    tests/specs/<suite>.test.ts     the DuckDB test
-    tests/spark/<suite>.test.ts     the Spark test, for the suites in SPARK_SUITES
+    tests/generated_specs/<suite>.test.ts     the DuckDB test
+    tests/generated_specs/spark/<suite>.test.ts     the Spark test
+
+They are not committed (tests/generated_specs/ is ignored): `npm test` and `npm run test:spark` generate them first, as they need the specs.
 
 The package is downloaded from PyPI (scripts/specs_source.py). A spec of a feature the port does not have yet is generated whole and skipped,
 with the reason, by UNPORTED.
@@ -31,9 +33,9 @@ from specs_source import mappings_dir, specs_dir  # noqa: E402
 from mapping_markdown.markdown_mapping import load  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(ROOT, 'tests', 'specs')
+OUT_DIR = os.path.join(ROOT, 'tests', 'generated_specs')
 
-# The suites that also run against Spark (tests/spark/, `npm run test:spark`): each is run against the tables of its schema.sql.
+# The suites that also run against Spark (tests/generated_specs/spark/, `npm run test:spark`): each is run against the tables of its schema.sql.
 SPARK_SUITES = {'companies', 'positions', 'finance_group_by'}
 
 # Python finder/attribute methods whose TypeScript names aren't a plain snake -> camel conversion.
@@ -419,7 +421,7 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str | None]:
     """The TypeScript source of a suite: (the cases, the DuckDB test that runs them, the Spark test)."""
     groups = read_specs(suite, folder)
     translator = Translator()
-    imports: dict[str, str] = {}   # finder class -> import path, relative to tests/specs/
+    imports: dict[str, str] = {}   # finder class -> import path, relative to tests/generated_specs/
     side_effects: set[str] = set()
     case_blocks, test_blocks = [], []
     group_infos: list[tuple[str, str, str]] = []   # (group, variable, finder class)
@@ -553,13 +555,13 @@ def spark_test(suite: str, banner: str, imports: dict[str, str], side_effects: s
     header = [
         banner,
         "import { describe, it, beforeAll, afterAll } from 'vitest';",
-        "import { SparkSeedTarget, registerSpark, sparkSession, type SparkRunner } from '../spark-runner';",
-        "import { runExpectation } from '../spec-harness';",
-        "import { loadSuite } from '../spec-suites';",
+        "import { SparkSeedTarget, registerSpark, sparkSession, type SparkRunner } from '../../spark-runner';",
+        "import { runExpectation } from '../../spec-harness';",
+        "import { loadSuite } from '../../spec-suites';",
     ]
-    header += [f"import {{ {name} }} from '{path}';" for name, path in sorted(imports.items())]
-    header += [f"import '{path}';" for path in sorted(side_effects - set(imports.values()))]
-    header += [f"import {{ {', '.join(sorted(variable for _, variable, _ in groups))} }} from '../specs/cases/{case_module_name(suite)}';"]
+    header += [f"import {{ {name} }} from '../{path}';" for name, path in sorted(imports.items())]
+    header += [f"import '../{path}';" for path in sorted(side_effects - set(imports.values()))]
+    header += [f"import {{ {', '.join(sorted(variable for _, variable, _ in groups))} }} from '../cases/{case_module_name(suite)}';"]
     blocks = ''.join(
         f"describe({js_str(group)}, () => {{\n  const f = new {finder}();\n\n"
         f"  for (const c of {variable}) {{\n"
@@ -585,10 +587,11 @@ afterAll(async () => {{
 def main() -> None:
     folder = str(specs_dir())
     os.makedirs(os.path.join(OUT_DIR, 'cases'), exist_ok=True)
+    os.makedirs(os.path.join(OUT_DIR, 'spark'), exist_ok=True)
     suites = sorted(s for s in os.listdir(folder) if os.path.isfile(os.path.join(folder, s, 'suite.json')))
     wanted = {case_module_name(s) for s in suites}
     # a suite that is gone, or has another name, leaves nothing behind
-    for directory in (os.path.join(OUT_DIR, 'cases'), OUT_DIR, os.path.join(ROOT, 'tests', 'spark')):
+    for directory in (os.path.join(OUT_DIR, 'cases'), OUT_DIR, os.path.join(OUT_DIR, 'spark')):
         for existing in os.listdir(directory) if os.path.isdir(directory) else []:
             path = os.path.join(directory, existing)
             name = existing.removesuffix('.ts').removesuffix('.test')
@@ -599,7 +602,7 @@ def main() -> None:
         name = case_module_name(suite)
         outputs = [(os.path.join(OUT_DIR, 'cases', name + '.ts'), cases_src), (os.path.join(OUT_DIR, name + '.test.ts'), test_src)]
         if spark_src is not None:
-            outputs.append((os.path.join(ROOT, 'tests', 'spark', name + '.test.ts'), spark_src))
+            outputs.append((os.path.join(OUT_DIR, 'spark', name + '.test.ts'), spark_src))
         for out, src in outputs:
             with open(out, 'w') as f:
                 f.write(src)
