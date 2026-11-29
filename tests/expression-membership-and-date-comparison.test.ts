@@ -35,6 +35,6 @@ describe('a date operation is compared as what it gives', () => {
   });
 
   it('a moved date is compared with a date', () => {
-    expect(sql(day, day.addDays(1).gt(new DateOnly('2020-01-01')))).toContain("WHERE t0.D + INTERVAL '1' DAY > '2020-01-01'");
+    expect(sql(day, day.addDays(1).gt(new DateOnly('2020-01-01')))).toContain("WHERE CAST(t0.D + INTERVAL '1' DAY AS DATE) > '2020-01-01'");
   });
 });

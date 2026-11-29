@@ -14,7 +14,7 @@ import { CORPUS, DIALECTS } from './dialect-corpus';
 import { constant } from '../src/datafinder';
 import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
 import { intervalString, toSql } from '../src/datafinder/sql-generator';
-import { DateAttribute, DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { DateAttribute, DateTimeAttribute, DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { Column, DatePart, NoOperation, SortOperation, Table } from '../src/model/relational';
 
 const name = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
@@ -99,6 +99,16 @@ describe('what differs', () => {
     expect(sql('databricks', price.percentile(0.5))).toContain('WITHIN GROUP (ORDER BY CAST(t0.price AS DOUBLE) ASC NULLS LAST)');
     expect(sql('databricks', price.percentile(0.25, { ascending: false }))).toContain('(ORDER BY CAST(t0.price AS DOUBLE) DESC NULLS FIRST)');
     expect(sql('databricks', price.percentile(0.5, { continuous: false }))).toContain('PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY t0.price ASC NULLS LAST)');
+  });
+
+  it('a date moved by days, months or years is a date in every dialect, and a timestamp stays one', () => {
+    for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
+      expect(sql(dialect, day.addDays(5))).toContain("CAST(t0.day + INTERVAL '5' DAY AS DATE)");
+      expect(sql(dialect, day.subtractMonths(1))).toContain("CAST(t0.day - INTERVAL '1' MONTH AS DATE)");
+    }
+    const moment = new DateTimeAttribute('Moment', 'moment', 'TIMESTAMP', new Table('t', []));
+    expect(sql('databricks', moment.addHours(2))).toContain("t0.moment + INTERVAL '2' HOUR");
+    expect(sql('databricks', moment.addHours(2))).not.toContain('CAST');
   });
 
   it('string aggregate', () => {

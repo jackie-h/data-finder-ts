@@ -41,12 +41,6 @@ export interface SqlDialect {
   vectorDistance(metric: ScalarFunction, column: string, vector: VectorValue): string;
 
   /**
-   * A date or timestamp moved by an interval, `element + interval` or `element - interval`: in Spark a date moved by an interval is a date,
-   * and in Postgres it is a timestamp, so Databricks makes it a timestamp first.
-   */
-  dateArithmetic(element: string, operator: '+' | '-', interval: string): string;
-
-  /**
    * The values of a group joined with `separator` (an SQL literal), in the order given. `windowed` is that the aggregate is over a window,
    * not a group.
    */
@@ -118,7 +112,6 @@ export const POSTGRES: SqlDialect = {
   regexMatches: (expression, pattern) => `${expression} ~ ${pattern}`,
   // pgvector's functions of that name
   vectorDistance: (metric, column, vector) => `${PGVECTOR_FUNCTIONS[metric]}(${column}, ${pgvectorLiteral(vector)})`,
-  dateArithmetic: (element, operator, interval) => `${element} ${operator} ${interval}`,
   stringAgg: (expression, separator, orderBy) =>
     `STRING_AGG(${expression}, ${separator}${orderBy.length > 0 ? ' ORDER BY ' + orderBy.map(keySql).join(', ') : ''})`,
   distinctOrderedByName: false,
@@ -166,9 +159,6 @@ export const DATABRICKS: SqlDialect = {
     const epoch = (time: string) => `UNIX_SECONDS(DATE_TRUNC('${part}', CAST(${time} AS TIMESTAMP)))`;
     return `CAST((${epoch(to)} - ${epoch(from)}) / ${seconds} AS BIGINT)`;
   },
-  // a date moved by an interval is a date in Spark, and a timestamp in Postgres
-  dateArithmetic: (element, operator, interval) =>
-    `${/^(CAST\(.* AS TIMESTAMP\)|TIMESTAMP '[^']*')$/.test(element) ? element : `CAST(${element} AS TIMESTAMP)`} ${operator} ${interval}`,
   // REGEXP_LIKE searches anywhere in the text
   regexMatches: (expression, pattern) => `REGEXP_LIKE(${expression}, ${pattern})`,
   // Spark orders a SELECT DISTINCT by the names it selects the columns under
