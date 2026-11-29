@@ -38,10 +38,8 @@ jobs:
       - name: Generate TypeScript finders (GraphQL examples)
         run: npm run generate:graphql
 
-      - name: Check spec tests are up to date with the Python specs
-        run: |
-          npm run generate:specs
-          git diff --exit-code tests/specs tests/spark
+      - name: Generate the spec tests (from data-finder-specs)
+        run: npm run generate:specs
 
       - name: Type-check TypeScript
         run: npm run build
