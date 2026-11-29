@@ -331,7 +331,7 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
     // percentile interpolates, so it takes the values as floating point
     let values = sqlOperationToString(operation.element, d);
     if (operation.operator === AggregateOperator.PERCENTILE_CONT) values = `CAST(${values} AS ${d.doubleType})`;
-    return `${operation.operator}(${operation.percentile}) WITHIN GROUP (ORDER BY ${values} ${operation.fromLargest ? 'DESC' : 'ASC'})`;
+    return `${operation.operator}(${operation.percentile}) WITHIN GROUP (ORDER BY ${values}${d.percentileOrdering(operation.fromLargest)})`;
   }
   if (operation instanceof AggregateOperation) {
     const fn = AGGREGATE_SQL_NAMES[operation.operator] ?? operation.operator;

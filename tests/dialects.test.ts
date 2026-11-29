@@ -94,6 +94,13 @@ describe('what differs', () => {
     expect(sql('databricks', constant(1.5))).toContain('CAST(1.5 AS DOUBLE)');
   });
 
+  it('the values of a percentile are ordered as Postgres has them in Databricks, where a missing value is the smallest', () => {
+    expect(sql('postgres', price.percentile(0.5))).toContain('WITHIN GROUP (ORDER BY CAST(t0.price AS DOUBLE PRECISION) ASC)');
+    expect(sql('databricks', price.percentile(0.5))).toContain('WITHIN GROUP (ORDER BY CAST(t0.price AS DOUBLE) ASC NULLS LAST)');
+    expect(sql('databricks', price.percentile(0.25, { ascending: false }))).toContain('(ORDER BY CAST(t0.price AS DOUBLE) DESC NULLS FIRST)');
+    expect(sql('databricks', price.percentile(0.5, { continuous: false }))).toContain('PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY t0.price ASC NULLS LAST)');
+  });
+
   it('string aggregate', () => {
     expect(sql('postgres', name.join(', ', [name.ascending()]))).toContain("STRING_AGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
     expect(sql('duckdb', name.join(', ', [name.ascending()]))).toContain("STRING_AGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");

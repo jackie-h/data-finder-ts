@@ -54,6 +54,12 @@ export interface SqlDialect {
 
   /** Whether a `SELECT DISTINCT` is ordered by the names of the columns it selects, as Databricks needs once the columns are aliased. */
   readonly distinctOrderedByName: boolean;
+
+  /**
+   * How the values of a percentile are ordered, ` ASC` or ` DESC` with where a missing value goes if the database does not have the
+   * default of Postgres, where it is the largest: last in ascending order and first in descending.
+   */
+  percentileOrdering(descending: boolean): string;
 }
 
 const doubleQuoted = (name: string): string => '"' + name.replaceAll('"', '""') + '"';
@@ -116,6 +122,7 @@ export const POSTGRES: SqlDialect = {
   stringAgg: (expression, separator, orderBy) =>
     `STRING_AGG(${expression}, ${separator}${orderBy.length > 0 ? ' ORDER BY ' + orderBy.map(keySql).join(', ') : ''})`,
   distinctOrderedByName: false,
+  percentileOrdering: descending => (descending ? ' DESC' : ' ASC'),
 };
 
 export const DUCKDB: SqlDialect = {
@@ -166,6 +173,8 @@ export const DATABRICKS: SqlDialect = {
   regexMatches: (expression, pattern) => `REGEXP_LIKE(${expression}, ${pattern})`,
   // Spark orders a SELECT DISTINCT by the names it selects the columns under
   distinctOrderedByName: true,
+  // a missing value is the smallest in Spark, where Postgres has it the largest: sqlglot says where it goes, as Postgres has it
+  percentileOrdering: descending => (descending ? ' DESC NULLS FIRST' : ' ASC NULLS LAST'),
   // Spark 3.5 has no vector functions: a distance is computed over the arrays (a VECTOR(n) is an ARRAY<FLOAT>)
   vectorDistance(metric, column, vector) {
     const literal = `CAST(ARRAY(${vector.values.map(number).join(', ')}) AS ARRAY<FLOAT>)`;
