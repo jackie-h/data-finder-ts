@@ -131,43 +131,33 @@ export interface Sortable {
   descending(): SortOperation;
 }
 
-/** A boolean column alone, which is a condition: it is the same as `.isTrue()`. */
-export interface BareCondition { isTrue(): Operation }
-
-/** An operand of `and` and `or`: a condition, or a boolean column alone, which is the condition that it is true. */
-export type ConditionOperand = RelationalOperationElement | BareCondition;
-
-function conditionOf(operand: ConditionOperand): RelationalOperationElement {
-  return operand instanceof RelationalOperationElement ? operand : operand.isTrue();
-}
-
 export abstract class Operation extends RelationalOperationElement implements Aliasable {
   /** Name this column in the result: `f.price().sum().alias('Total')`, `f.age().gt(30).alias('Adult')`. */
   alias(name: string): Alias { return new Alias(this, name); }
 
-  and(other: ConditionOperand): Operation {
-    return new LogicalOperation(this, LogicalOperator.AND, conditionOf(other));
+  and(other: RelationalOperationElement): Operation {
+    return new LogicalOperation(this, LogicalOperator.AND, other);
   }
 
   /** The condition does not hold: `f.name().startsWith('Acme').not()`. */
   not(): Operation { return new NotOperation(this); }
 
   /** Combine with `other` using OR. A chain reads left to right: `a.or(b).and(c)` is `(a OR b) AND c`. */
-  or(other: ConditionOperand): Operation {
-    return new LogicalOperation(this, LogicalOperator.OR, conditionOf(other));
+  or(other: RelationalOperationElement): Operation {
+    return new LogicalOperation(this, LogicalOperator.OR, other);
   }
 }
 
 export class NoOperation extends Operation {
-  and(other: ConditionOperand): Operation {
-    return conditionOf(other) as Operation;
+  and(other: RelationalOperationElement): Operation {
+    return other as Operation;
   }
 
   /** No filter matches every row, so there is nothing to negate. */
   not(): Operation { throw new Error('No condition to negate: a query with no filter matches every row'); }
 
   /** No filter matches every row, so OR-ing anything with it still matches every row. */
-  or(_other: ConditionOperand): Operation {
+  or(_other: RelationalOperationElement): Operation {
     return this;
   }
 }
@@ -1042,12 +1032,12 @@ export class ExistsOperation extends RelationalOperationElement implements Alias
 
   constructor(readonly node: JoinTreeNodeOperation) { super(); }
 
-  and(other: ConditionOperand): LogicalOperation {
-    return new LogicalOperation(this, LogicalOperator.AND, conditionOf(other));
+  and(other: RelationalOperationElement): LogicalOperation {
+    return new LogicalOperation(this, LogicalOperator.AND, other);
   }
 
-  or(other: ConditionOperand): LogicalOperation {
-    return new LogicalOperation(this, LogicalOperator.OR, conditionOf(other));
+  or(other: RelationalOperationElement): LogicalOperation {
+    return new LogicalOperation(this, LogicalOperator.OR, other);
   }
 
   /** The step reaches no row: `notExists()`. */
@@ -1061,12 +1051,12 @@ export class NotExistsOperation extends RelationalOperationElement implements Al
 
   constructor(readonly node: JoinTreeNodeOperation) { super(); }
 
-  and(other: ConditionOperand): LogicalOperation {
-    return new LogicalOperation(this, LogicalOperator.AND, conditionOf(other));
+  and(other: RelationalOperationElement): LogicalOperation {
+    return new LogicalOperation(this, LogicalOperator.AND, other);
   }
 
-  or(other: ConditionOperand): LogicalOperation {
-    return new LogicalOperation(this, LogicalOperator.OR, conditionOf(other));
+  or(other: RelationalOperationElement): LogicalOperation {
+    return new LogicalOperation(this, LogicalOperator.OR, other);
   }
 
   /** The step reaches a row: `exists()`. */

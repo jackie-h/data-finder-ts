@@ -421,13 +421,13 @@ export class FinderResult {
    *
    *     rows.filter(r => r.price.gt(250))
    */
-  filter(...conditions: ((row: ResultRow) => Condition)[]): FinderResult {
+  filter(...conditions: ((row: ResultRow) => Operation)[]): FinderResult {
     for (const condition of conditions) {
       if (typeof condition !== 'function') throw new TypeError('A filter condition is a function of a row: filter(r => r.price.gt(250))');
     }
     const together = (row: ResultRow): Operation | undefined => {
       let op: Operation | undefined;
-      for (const condition of conditions) op = op === undefined ? conditionOf(condition(row)) as Operation : op.and(condition(row)) as Operation;
+      for (const condition of conditions) op = op === undefined ? condition(row) : op.and(condition(row)) as Operation;
       return op;
     };
     const shown = this.shown();
@@ -769,14 +769,6 @@ export function convertDate(value: Date | string | null): Date | null {
   return d;
 }
 
-/** A filter: a condition, or a boolean column alone, which is the condition that it is true. */
-export type Condition = Operation | BooleanAttribute;
-
-/** The condition as the operation it is. */
-export function conditionOf(condition: RelationalOperationElement | BooleanAttribute): RelationalOperationElement {
-  return condition instanceof BooleanAttribute ? condition.isTrue() : condition;
-}
-
 export function convertInputsAndSelect(
   businessDate: Date | string | null,
   processingDatetime: Date | string | null,
@@ -789,7 +781,7 @@ export function convertInputsAndSelect(
     convertProcessingDate(processingDatetime),
     columns,
     table,
-    conditionOf(op),
+    op,
   );
 }
 
@@ -813,7 +805,7 @@ export function convertInputsAndSelectForDateRange(
     convertProcessingDate(processingDatetime),
     columns,
     table,
-    conditionOf(op),
+    op,
     convertDate(businessDateTo),
   );
 }
@@ -833,7 +825,7 @@ export function convertInputsAndSelectForProcessingRange(
     convertProcessingDate(processingFrom),
     columns,
     table,
-    conditionOf(op),
+    op,
     null,
     convertProcessingDate(processingTo),
   );
