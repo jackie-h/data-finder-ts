@@ -10,7 +10,7 @@ import {
 } from '@model/milestoning';
 import {
   convertInputsAndSelect, convertInputsAndSelectForDateRange, convertInputsAndSelectForProcessingRange,
-  convertDate, convertProcessingDate, FinderResult,
+  convertDate, convertProcessingDate, FinderResult, type Condition,
 } from '@datafinder/runner';
 import { ExistsOperation, NotExistsOperation } from '@model/relational';
 import { allOf, conditionsKey, displayPrefix, keysJoin, viaJoins, type JoinCondition, type NavigationDates } from '@datafinder/finder';
@@ -431,7 +431,7 @@ export class {{rcm.clazz.name}}Finder extends {{rcm.clazz.name}}FinderBase {
    */
   findAll(
     displayColumns: (Attribute | RelationalOperationElement)[],
-    filterOp: Operation = new NoOperation(),
+    filterOp: Condition = new NoOperation(),
   ): FinderResult {
     return convertInputsAndSelect(null, null, displayColumns, {{rcm.clazz.name}}Finder._table, filterOp);
   }
@@ -440,7 +440,7 @@ export class {{rcm.clazz.name}}Finder extends {{rcm.clazz.name}}FinderBase {
     businessDate: Date | string | null,
     processingTime: Date | string | null,
     displayColumns: (Attribute | RelationalOperationElement)[],
-    filterOp: Operation = new NoOperation(),
+    filterOp: Condition = new NoOperation(),
   ): FinderResult {
 {% if rcm.milestone_mapping and (has_processing_temporal(rcm.milestone_mapping) or has_processing_snapshot(rcm.milestone_mapping)) and not has_uni_business_temporal(rcm.milestone_mapping) and not has_business_date_and_processing(rcm.milestone_mapping) and not has_bitemporal(rcm.milestone_mapping) %}
     return convertInputsAndSelect(null, processingTime, displayColumns, {{rcm.clazz.name}}Finder._table, filterOp);
@@ -465,7 +465,7 @@ export class {{rcm.clazz.name}}Finder extends {{rcm.clazz.name}}FinderBase {
     businessDateTo: Date | string,
     processingTime: Date | string | null,
     displayColumns: (Attribute | RelationalOperationElement)[],
-    filterOp: Operation = new NoOperation(),
+    filterOp: Condition = new NoOperation(),
   ): FinderResult {
     return convertInputsAndSelectForDateRange(businessDateFrom, businessDateTo, processingTime, displayColumns, {{rcm.clazz.name}}Finder._table, filterOp);
   }
@@ -483,7 +483,7 @@ export class {{rcm.clazz.name}}Finder extends {{rcm.clazz.name}}FinderBase {
     processingTo: Date | string,
     businessDate: Date | string | null,
     displayColumns: (Attribute | RelationalOperationElement)[],
-    filterOp: Operation = new NoOperation(),
+    filterOp: Condition = new NoOperation(),
   ): FinderResult {
     return convertInputsAndSelectForProcessingRange(businessDate, processingFrom, processingTo, displayColumns, {{rcm.clazz.name}}Finder._table, filterOp);
   }
