@@ -29,7 +29,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from specs_source import mappings_dir, specs_dir  # noqa: E402
+from specs_source import mappings_dir, specs_dir, sql_dir  # noqa: E402
 from mapping_markdown.markdown_mapping import load  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -594,6 +594,7 @@ afterAll(async () => {{
 
 def main() -> None:
     folder = str(specs_dir())
+    sql_dir('duckdb')   # the tests read the SQL of each spec from it: fetched here, once, and not by each worker of the test run
     os.makedirs(os.path.join(OUT_DIR, 'cases'), exist_ok=True)
     os.makedirs(os.path.join(OUT_DIR, 'spark'), exist_ok=True)
     suites = sorted(s for s in os.listdir(folder) if os.path.isfile(os.path.join(folder, s, 'suite.json')))
