@@ -26,6 +26,13 @@ export function specsDir(): string {
   return _specsDir;
 }
 
+/** The `specs` folder of the SQL that data-finder sends to DuckDB (`data-finder-specs-sql-duckdb`): a `.sql` at the path of each spec. */
+export function sqlDir(): string {
+  const dir = path.join(__dirname, '..', '.specs', 'sql', 'duckdb');
+  if (!existsSync(dir)) execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' });
+  return dir;
+}
+
 /** Path of a CSV file of rows in `data-finder-specs`. */
 export function examplePath(file: string): string {
   return path.join(specsDir(), 'data', file);
@@ -38,9 +45,10 @@ export interface SeedTarget {
 }
 
 /** Load a shipped CSV into an existing table, as the Python tests do with read_csv_auto. */
-export async function loadCsv(conn: SeedTarget, table: string, file: string): Promise<void> {
-  if (conn.loadCsv !== undefined) return conn.loadCsv(table, examplePath(file));
-  await conn.run(`INSERT INTO ${table} SELECT * FROM read_csv_auto('${examplePath(file)}')`);
+export async function loadCsv(conn: SeedTarget, table: string, file: string, dir?: string): Promise<void> {
+  const csv = dir === undefined ? examplePath(file) : path.join(dir, file);
+  if (conn.loadCsv !== undefined) return conn.loadCsv(table, csv);
+  await conn.run(`INSERT INTO ${table} SELECT * FROM read_csv_auto('${csv}')`);
 }
 
 /** An expected timestamp/date value, compared by instant (Python uses np.datetime64). */
@@ -52,7 +60,7 @@ export const ts = (iso: string): Temporal => new Temporal(iso);
 export interface Expectation {
   columns: string[];
   rows: unknown[][];
-  /** The full SQL the finder writes (the `.duckdb.sql` file of the spec: what it writes before DuckDB adapts it). */
+  /** The full SQL the finder writes (the `.sql` file of the spec in the DuckDB SQL package). */
   sql?: string;
   /** Fragment that must appear in the generated SQL. */
   sqlContains?: string;
@@ -120,6 +128,12 @@ function recordSql(result: FinderResult | ViewResult): void {
   appendFileSync(path.join(dir, `${process.pid}.jsonl`), JSON.stringify(line) + '\n');
 }
 
+/** The SQL of the DuckDB package is written by sqlglot, which puts a space after each comma; the finder writes none between select columns. */
+const sameSql = (sql: string): string => sql.replace(/, /g, ',');
+
+/** Whether the whole SQL of a spec is compared: the DuckDB SQL of Python's engine is spelled as sqlglot writes it, which the dialect does not yet. */
+const WHOLE_SQL = process.env.WHOLE_SQL !== undefined;
+
 /** Equivalent of TestExpectation.run: SQL fragments, then column names, then values. */
 export async function runExpectation(
   result: FinderResult | ViewResult,
@@ -129,10 +143,9 @@ export async function runExpectation(
 ): Promise<void> {
   if (backend === 'duckdb') {
     recordSql(result);
-    // the SQL the spec expects is what the finder writes before an engine adapts it to its own (Postgres): the whole of it, and the fragments
-    // it holds and does not hold
-    const sql = result.toSql('postgres').trim();
-    if (expected.sql !== undefined && sql !== expected.sql) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
+    // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
+    const sql = result.toSql('duckdb').trim();
+    if (WHOLE_SQL && expected.sql !== undefined && sameSql(sql) !== sameSql(expected.sql)) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
     if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }

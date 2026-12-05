@@ -1,12 +1,12 @@
 /**
  * What a spec of `data-finder-specs` expects, read from its files as the Python project reads them (`spec_files`, `typed_csv`): the
  * `<name>.json` (the checks, the skips per backend, `approximate`), the `<name>.csv` (the columns, their types and the rows) and the
- * `<name>.duckdb.sql` (the whole SQL the finder writes).
+ * `<name>.sql` of the DuckDB SQL package (the whole SQL the finder writes).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { Interval } from '../src/model/relational';
-import { specsDir, ts, type Expectation } from './spec-harness';
+import { specsDir, sqlDir, ts, type Expectation } from './spec-harness';
 
 /** Result labels that follow the TypeScript method name where it deliberately differs from Python's (`strip` is `trim`, `fill_null` is `orElse`). */
 const LABELS: Record<string, Record<string, string>> = {
@@ -88,7 +88,6 @@ export function readResult(file: string, labels: Record<string, string> = {}): {
 
 interface SpecJson {
   result: string;
-  sql?: Record<string, string>;
   sql_contains?: Record<string, string>;
   sql_not_contains?: Record<string, string>;
   skip?: Record<string, string>;
@@ -102,9 +101,9 @@ export function specExpectation(suite: string, group: string, name: string, extr
   const labels = LABELS[name] ?? {};
   const { columns, rows } = readResult(path.join(dir, spec.result), labels);
   const expected: Expectation = { columns, rows };
-  const sqlFile = spec.sql?.duckdb;
-  if (sqlFile !== undefined && existsSync(path.join(dir, sqlFile))) {
-    let sql = readFileSync(path.join(dir, sqlFile), 'utf8').trim();
+  const sqlFile = path.join(sqlDir(), suite, group, `${name}.sql`);
+  if (existsSync(sqlFile)) {
+    let sql = readFileSync(sqlFile, 'utf8').trim();
     // the label a column has in Python is the one the file has, and the one TypeScript writes is what its method is named
     for (const [from, to] of Object.entries(labels)) sql = sql.replaceAll(`"${from}"`, `"${to}"`);
     expected.sql = sql;

@@ -20,7 +20,6 @@ _EXAMPLES_DIR = str(mappings_dir())
 _MAPPINGS = [
     'finance_graphql_mapping.md',
     'companies_graphql_mapping.md',
-    'positions_graphql_mapping.md',
     'null_end_milestoning_graphql_mapping.md',
     'diamond_graphql_mapping.md',
     'orgchart_graphql_mapping.md',

@@ -62,6 +62,15 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
+    (r'^(Q22|Q21|Q20|R1_app|R1_sys|R3a|R3b|R4)$|^exists_in_the_condition_of_an_exists$',
+     'a condition of two conditions with & and | (not translated yet), and an aggregate of a step in a filter'),
+    (r'^filter_by_is_settled_bare$', 'a boolean column alone is a filter condition'),
+    (r'^a_navigation_is_filtered_by_a_decimal|^a_value_is_read_through_a_navigation_filtered_by_a_decimal|^a_decimal_is_in_a_list_of_decimals',
+     'a Decimal constant is a DECIMAL, and not a number'),
+    (r'^rank_with_no_order_ranks_by_the_column|^shift_(ahead_)?fills_.*fill_value$|^qcut_and_shift_with_no_order_go_by_the_column$',
+     'rank takes ascending and shift a fill_value; rank, qcut and shift with no order go by the column'),
+    (r'^filter_by_the_(count|sum)_of_the_reports|^running_total_of_the_largest_sums|^total_of_the_largest_sums',
+     'an aggregate of a to-many step in a filter is a correlated subquery, and an aggregate of aggregates'),
 ]
 
 

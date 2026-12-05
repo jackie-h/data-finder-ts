@@ -23,7 +23,6 @@ _MAPPINGS = [
     'orgchart_mapping.md',
     'orgchart_inheritance_mapping.md',
     'companies_mapping.md',
-    'positions_mapping.md',
     'diamond_mapping.md',
     'null_end_milestoning_mapping.md',
     'people_denormalised_mapping.md',
