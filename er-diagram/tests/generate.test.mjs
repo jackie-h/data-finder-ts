@@ -141,7 +141,7 @@ test("e2e: full model is a flowchart with a clickable box per model file", () =>
     assert.match(mmd, new RegExp(`click m${i} href "model__${key(m).replace(/_model$/, "")}.html"`), m);
     assert.ok(has(`model__${key(m).replace(/_model$/, "")}.html`), m);
   });
-  assert.match(mmd, /m2 -->\|"3 associations"\| m3/);                                  // finance -> finance_trade (TradeAccount, TradeInstrument, PositionAccount)
+  assert.match(mmd, /m2 -->\|"4 associations"\| m3/);                                  // finance -> finance_trade
 });
 
 test("e2e: each model file has its own diagram; references to other models are stubs linking to them", () => {
@@ -167,8 +167,8 @@ test("e2e: all classes in one diagram, duplicates labelled by model", () => {
 test("e2e: a mapped model has the same views as the full model, restricted to the mapped classes", () => {
   const flow = read("finance_mapping__model.mmd");                                      // a clickable box per model file
   assert.match(flow, /m0\["<b>Finance<\/b><br\/>4 classes"\]/);
-  assert.match(flow, /m1\["<b>Finance Trade<\/b><br\/>2 classes"\]/);
-  assert.match(flow, /m0 -->\|"3 associations"\| m1/);
+  assert.match(flow, /m1\["<b>Finance Trade<\/b><br\/>3 classes"\]/);
+  assert.match(flow, /m0 -->\|"4 associations"\| m1/);
   assert.match(flow, /click m0 href "finance_mapping__model__finance.html"/);
   assert.match(flow, /click m1 href "finance_mapping__model__finance_trade.html"/);
   assert.match(read("finance_mapping__model.html"), /finance_mapping__model__all.html/);
@@ -216,12 +216,12 @@ test("e2e: inheritance mapped model: self reference and many-to-many", () => {
 test("e2e: a database has a flowchart with a clickable box per schema", () => {
   const flow = read("finance_mapping__database.mmd");
   assert.match(flow, /s0\["<b>ref_data<\/b><br\/>4 tables"\]/);
-  assert.match(flow, /s1\["<b>trading<\/b><br\/>2 tables"\]/);
-  assert.match(flow, /s0 -->\|"3 foreign keys"\| s1/);                                   // trades.account_id, trades.instrument_id and contractualposition.account_id into ref_data
+  assert.match(flow, /s1\["<b>trading<\/b><br\/>3 tables"\]/);
+  assert.match(flow, /s0 -->\|"4 foreign keys"\| s1/);                                   // the foreign keys of the trading tables into ref_data
   assert.match(flow, /click s0 href "finance_mapping__database__ref_data.html"/);
   assert.match(flow, /click s1 href "finance_mapping__database__trading.html"/);
   assert.match(read("finance_mapping__database.html"), /finance_mapping__database__all.html/);
-  assert.match(read("orgchart_mapping__database.mmd"), /s0\["<b>hr<\/b><br\/>1 table"\]/);   // a single schema is still a box
+  assert.match(read("orgchart_mapping__database.mmd"), /s0\["<b>hr<\/b><br\/>2 tables"\]/);   // a single schema is still a box
 });
 
 test("e2e: finance database: each schema has its own page with PK/FK columns; a table in the other schema is a stub", () => {
@@ -286,7 +286,7 @@ test("e2e: a class mapped to a SQL query is drawn as a query, with what it reads
 });
 
 test("e2e: the database page counts the queries apart from the tables, and shows the reads", () => {
-  assert.match(read("sql_queries_mapping__database.mmd"), /SQL queries<\/b><br\/>8 queries/);
-  assert.match(read("sql_queries_mapping__database.mmd"), /-\.->\|"8 reads"\|/);
-  assert.match(read("index.html"), /7 tables and 8 SQL queries in 2 schemas/);
+  assert.match(read("sql_queries_mapping__database.mmd"), /SQL queries<\/b><br\/>9 queries/);
+  assert.match(read("sql_queries_mapping__database.mmd"), /-\.->\|"9 reads"\|/);
+  assert.match(read("index.html"), /7 tables and 9 SQL queries in 2 schemas/);
 });

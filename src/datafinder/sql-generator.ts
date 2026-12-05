@@ -117,12 +117,12 @@ type JoinKey = JoinTreeNodeOperation | ProjectionJoin;
 
 function sqlFormatDatetime(value: Date): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `'${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}'`;
+  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}'`;
 }
 
 function sqlFormatDate(value: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `'${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}'`;
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}'`;
 }
 
 const LOGICAL_OPERATOR_STR: Record<LogicalOperator, string> = {
