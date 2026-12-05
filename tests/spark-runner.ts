@@ -72,7 +72,8 @@ export function registerSpark(session: SparkSession): SparkRunner {
 /** A table the mappings read with no schema is in `main`, which is where DuckDB has it; Spark's own default schema is `default`. */
 const qualified = (table: string): string => (table.includes('.') ? table : `main.${table}`);
 
-const SPARK_TYPES: [RegExp, string][] = [[/\bVARCHAR(\(\d+\))?/gi, 'STRING'], [/\bFLOAT\[\d+\]/gi, 'ARRAY<FLOAT>']];
+// Spark has no primary key: a column that is one is only a column
+const SPARK_TYPES: [RegExp, string][] = [[/\bVARCHAR(\(\d+\))?/gi, 'STRING'], [/\bFLOAT\[\d+\]/gi, 'ARRAY<FLOAT>'], [/\s+PRIMARY KEY\b/gi, '']];
 
 /** What the seeds of the specs (written for DuckDB) load a table through, for Spark: the DDL as Spark spells it, and a CSV read by the server. */
 export class SparkSeedTarget implements SeedTarget {
