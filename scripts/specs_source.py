@@ -2,10 +2,11 @@
 
 It has the same version as data-finder, so the version installed says which to use. The sdist is downloaded from PyPI the first time, its
 hash checked against the one PyPI gives, and unpacked into `.specs/` (ignored): `.specs/specs` holds the files of the version in
-`.specs/VERSION`, and is made again when the installed data-finder is of another.
+`.specs/VERSION` (the SQL of an engine, `.specs/sql/<engine>`, has its own marker), and is made again when the installed data-finder is of another.
 
     specs_dir()      the `specs` folder: models/, mappings/, data/ and a folder for each suite
     mappings_dir(), models_dir(), data_dir()    its folders of Markdown mappings and models, and of CSV rows
+    sql_dir(engine)  the `specs` folder of the SQL an engine is sent (`data-finder-specs-sql-<engine>`, an sdist of its own): a `.sql` for each spec
 """
 import hashlib
 import json
@@ -37,14 +38,11 @@ def _fetch(url: str, attempts: int = 4) -> bytes:
     raise AssertionError('unreachable')
 
 
-def specs_dir() -> Path:
-    """The `specs` folder of the data-finder-specs sdist of the installed data-finder's version, downloaded if it is not here yet."""
-    wanted = specs_version()
-    target = CACHE / 'specs'
-    marker = CACHE / 'VERSION'
+def _unpack(package: str, wanted: str, target: Path, marker: Path) -> Path:
+    """The `specs` folder of the sdist of `package` at `wanted`, downloaded into `target` (a folder of `.specs/`) if it is not there yet."""
     if target.is_dir() and marker.is_file() and marker.read_text().strip() == wanted:
         return target
-    files = json.loads(_fetch(f'https://pypi.org/pypi/data-finder-specs/{wanted}/json'))['urls']
+    files = json.loads(_fetch(f'https://pypi.org/pypi/{package}/{wanted}/json'))['urls']
     (sdist,) = [f for f in files if f['packagetype'] == 'sdist']
     CACHE.mkdir(exist_ok=True)
     archive = CACHE / sdist['filename']
@@ -53,14 +51,28 @@ def specs_dir() -> Path:
     if digest != sdist['digests']['sha256']:
         archive.unlink()
         raise RuntimeError(f"{sdist['filename']} does not match the sha256 PyPI gives for it")
+    unpacked = CACHE / f"{package.replace('-', '_')}-{wanted}"
+    shutil.rmtree(unpacked, ignore_errors=True)
     shutil.rmtree(target, ignore_errors=True)
     with tarfile.open(archive) as tar:
         tar.extractall(CACHE, filter='data')
-    shutil.move(str(CACHE / f'data_finder_specs-{wanted}' / 'specs'), target)
-    shutil.rmtree(CACHE / f'data_finder_specs-{wanted}')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(unpacked / 'specs'), target)
+    shutil.rmtree(unpacked)
     archive.unlink()
     marker.write_text(wanted + '\n')
     return target
+
+
+def specs_dir() -> Path:
+    """The `specs` folder of the data-finder-specs sdist of the installed data-finder's version, downloaded if it is not here yet."""
+    return _unpack('data-finder-specs', specs_version(), CACHE / 'specs', CACHE / 'VERSION')
+
+
+def sql_dir(engine: str) -> Path:
+    """The `specs` folder of the SQL that data-finder sends to `engine` (the data-finder-specs-sql-<engine> sdist): `<suite>/<group>/<name>.sql`
+    is the SQL of the spec at that path in `specs_dir()`, and `<suite>/schema.sql` makes the suite's tables in the engine's spelling."""
+    return _unpack(f'data-finder-specs-sql-{engine}', specs_version(), CACHE / 'sql' / engine, CACHE / 'sql' / f'{engine}.VERSION')
 
 
 def mappings_dir() -> Path:
@@ -77,3 +89,4 @@ def data_dir() -> Path:
 
 if __name__ == '__main__':
     print(specs_dir())
+    sql_dir('duckdb')

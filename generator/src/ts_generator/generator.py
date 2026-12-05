@@ -130,12 +130,14 @@ class _QueryCode:
     """TypeScript source for a query model read from SQL: a query specification or a union, with the aliases it reads under
     made once each, so that what is read twice is one object."""
 
-    def __init__(self):
+    def __init__(self, known: list[TableAlias]):
         self.definitions: list[str] = []
         self._names: dict[int, str] = {}
+        # the queries of the mapping, each a constant of its own; any other alias of a query is a derived table written in a FROM
+        self._known = known
 
     def relation(self, relation) -> str:
-        if (query := query_of(relation)) is not None:
+        if (query := query_of(relation)) is not None and any(query is k for k in self._known):
             return _query_constant(query)
         if isinstance(relation, TableAlias):
             if id(relation) not in self._names:
@@ -241,8 +243,9 @@ def query_definitions(mapping) -> str:
     """TypeScript source for the module of the queries the mapping's classes are mapped to: each is built where it is imported, from
     the query model the loader read its SQL into, and a query over the class writes it as a derived table."""
     blocks = []
-    for alias in _queries_of(mapping):
-        code = _QueryCode()
+    known = _queries_of(mapping)
+    for alias in known:
+        code = _QueryCode(known)
         query = code.query(alias.relation)
         columns = ", ".join(
             f"new Column('{c.name}', '{c.type}', undefined{', true' if c.primary_key else ', false'}"

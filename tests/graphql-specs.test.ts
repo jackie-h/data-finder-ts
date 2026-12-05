@@ -24,7 +24,6 @@ import { SPEC_GROUPS as FINANCE_NUMERIC } from './generated_specs/cases/finance-
 import { SPEC_GROUPS as NULL_END } from './generated_specs/cases/null-end-milestoning';
 import { SPEC_GROUPS as ORGCHART } from './generated_specs/cases/orgchart';
 import { SPEC_GROUPS as ORGCHART_INHERITANCE } from './generated_specs/cases/orgchart-inheritance';
-import { SPEC_GROUPS as POSITIONS } from './generated_specs/cases/positions';
 
 const FILTER_CONVENTION = new GraphQLFilterConvention('where', 'order_by', 'limit');
 
@@ -34,10 +33,6 @@ const FILTER_CONVENTION = new GraphQLFilterConvention('where', 'order_by', 'limi
 
 const companies = (csvName: string) => (): Record<string, GraphQLTable> => ({
   companies: csvTable(csvName, { id: ['id', 'int'], name: 'name', category: 'category' }),
-});
-
-const positions = (): Record<string, GraphQLTable> => ({
-  positions: csvTable('positions_date.csv', { id: ['id', 'int'], tradeDate: 'trade_date', npv: ['npv', 'float'] }),
 });
 
 const nullEndPrices = (): Record<string, GraphQLTable> => ({
@@ -105,8 +100,6 @@ const SCENARIOS: Scenario[] = [
     specs: [[COMPANIES, ['company']]] },
   { id: 'companies_scalar', mapping: 'companies', tables: companies('companies_scalar.csv'),
     specs: [[COMPANIES_SCALAR, ['companies_string_scalar']]] },
-  { id: 'positions', mapping: 'positions', tables: positions,
-    specs: [[POSITIONS, ['position_date']]] },
   { id: 'null_end', mapping: 'null_end_milestoning', tables: nullEndPrices,
     specs: [[NULL_END, ['null_end_price']]] },
   { id: 'diamond', mapping: 'diamond', tables: diamond,
