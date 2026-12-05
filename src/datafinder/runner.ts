@@ -769,6 +769,8 @@ export function convertDate(value: Date | string | null): Date | null {
   return d;
 }
 
+// `op` is an `Operation` in Python, which passes a bare BooleanAttribute through without checking its type (the SQL generator reads it as `.isTrue()`);
+// TypeScript has to say so, which is the only reason `BooleanAttribute` is in the type of `op` here and of `filterOp` in the finders.
 export function convertInputsAndSelect(
   businessDate: Date | string | null,
   processingDatetime: Date | string | null,

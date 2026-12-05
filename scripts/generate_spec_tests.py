@@ -63,8 +63,6 @@ METHOD_NAMES = {
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
     (r'^Q20$', 'an aggregate of a step in a filter'),
-    (r'^a_navigation_is_filtered_by_a_decimal|^a_value_is_read_through_a_navigation_filtered_by_a_decimal|^a_decimal_is_in_a_list_of_decimals',
-     'a Decimal constant is a DECIMAL, and not a number'),
     (r'^rank_with_no_order_ranks_by_the_column|^shift_(ahead_)?fills_.*fill_value$|^qcut_and_shift_with_no_order_go_by_the_column$',
      'rank takes ascending and shift a fill_value; rank, qcut and shift with no order go by the column'),
     (r'^filter_by_the_(count|sum)_of_the_reports|^running_total_of_the_largest_sums|^total_of_the_largest_sums',
@@ -213,8 +211,14 @@ class Translator:
         self.lets.append(f"const v{node['id']} = {value};")
         return f"v{node['id']}"
 
+    def value(self, node) -> str:
+        """A value given to a method (a list to test membership of, a filter of a navigation): a Decimal is the number it is, as the value of a column is."""
+        if isinstance(node, dict) and node['kind'] == 'decimal':
+            return str(decimal.Decimal(node['value']))
+        return self.expr(node)
+
     def visit_list(self, node) -> str:
-        return '[' + ', '.join(self.expr(e) for e in node['items']) + ']'
+        return '[' + ', '.join(self.value(e) for e in node['items']) + ']'
 
     def visit_lambda(self, node) -> str:
         """A function of a row of a result (`lambda r: r.price > 250.0`), or of a step (`lambda each: each.place().eq('x')`)."""
@@ -334,7 +338,7 @@ class Translator:
         assert fn['kind'] == 'attr', fn
         owner, name = self.expr(fn['on']), fn['name']
         ts_name = method_name(name)
-        values = {k: self.expr(v) for k, v in kwargs.items()}
+        values = {k: self.value(v) for k, v in kwargs.items()}
         if name in ('std', 'var') and kwargs:
             assert list(kwargs) == ['ddof'], kwargs   # the degrees of freedom are the one argument
             return f"{owner}.{ts_name}({', '.join(args + [values['ddof']])})"
