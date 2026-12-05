@@ -63,8 +63,6 @@ METHOD_NAMES = {
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
     (r'^Q20$', 'an aggregate of a step in a filter'),
-    (r'^rank_with_no_order_ranks_by_the_column|^shift_(ahead_)?fills_.*fill_value$|^qcut_and_shift_with_no_order_go_by_the_column$',
-     'rank takes ascending and shift a fill_value; rank, qcut and shift with no order go by the column'),
     (r'^filter_by_the_(count|sum)_of_the_reports|^running_total_of_the_largest_sums|^total_of_the_largest_sums',
      'an aggregate of a to-many step in a filter is a correlated subquery, and an aggregate of aggregates'),
 ]
@@ -87,7 +85,8 @@ CONDITION_METHODS = {'&': 'and', '|': 'or'}
 COMPARE_METHODS = {'==': 'eq', '!=': 'ne', '>': 'gt', '<': 'lt', '>=': 'gte', '<=': 'lte'}
 ARITHMETIC_METHODS = {'+': 'plus', '-': 'minus', '*': 'times', '/': 'dividedBy', '%': 'mod', '**': 'power'}
 # Keyword arguments of window functions, which become a single options object in TypeScript.
-OPTION_KEYS = {'partition_by': 'partitionBy', 'order_by': 'orderBy', 'method': 'method', 'pct': 'pct'}
+OPTION_KEYS = {'partition_by': 'partitionBy', 'order_by': 'orderBy', 'method': 'method', 'pct': 'pct',
+               'ascending': 'ascending', 'fill_value': 'fillValue'}
 
 # Free functions of the Python package that the specs call, and their TypeScript names.
 FREE_FUNCTIONS = {'count_all': 'countAll', 'constant': 'constant', 'when': 'when', 'concat': 'concat', 'exists': 'exists',
