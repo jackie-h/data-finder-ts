@@ -1,4 +1,5 @@
 import { Attribute } from './attribute';
+import { BooleanAttribute } from './typed-attributes';
 import { DEFAULT_TIMEOUT_MS, QueryRunner, QueryTarget, QueryTimeoutError, Row } from './runner';
 import {
   ColumnWithJoin,
@@ -159,6 +160,7 @@ function nest(field: string, inner: string): string {
 /** Translate a filter to a GraphQL where-object. Throws if any part cannot be expressed. */
 function opToWhereClause(op: RelationalOperationElement | null | undefined): string | null {
   if (op == null || op instanceof NoOperation) return null;
+  if (op instanceof BooleanAttribute) return opToWhereClause(op.isTrue());   // a boolean field alone is the condition: the same as .eq(true)
   if (op instanceof ComparisonOperation) {
     const gqlOp = CMP_OPS[op.operator];
     if (gqlOp === undefined) throw new GraphQLPushdownError(`Cannot push comparison ${op.operator} to the server`);

@@ -63,7 +63,6 @@ METHOD_NAMES = {
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
     (r'^Q20$', 'an aggregate of a step in a filter'),
-    (r'^(filter_by_is_settled_bare|Q22)$', 'a boolean column alone is a filter condition'),
     (r'^a_navigation_is_filtered_by_a_decimal|^a_value_is_read_through_a_navigation_filtered_by_a_decimal|^a_decimal_is_in_a_list_of_decimals',
      'a Decimal constant is a DECIMAL, and not a number'),
     (r'^rank_with_no_order_ranks_by_the_column|^shift_(ahead_)?fills_.*fill_value$|^qcut_and_shift_with_no_order_go_by_the_column$',

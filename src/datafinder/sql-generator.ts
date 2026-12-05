@@ -84,7 +84,7 @@ import {
   milestoningColumnsOf,
 } from '../model/milestoning';
 import { View, ViewDefinitionError } from '../model/view';
-import { DateAttribute, DateTimeAttribute } from './typed-attributes';
+import { BooleanAttribute, DateAttribute, DateTimeAttribute } from './typed-attributes';
 import { StringFunctionOperation } from './scalar-functions';
 import { toSnakeCase } from './naming';
 import { DialectName, SqlDialect, dialectOf, sortSuffix } from './dialect';
@@ -1140,7 +1140,7 @@ export function columnType(element: RelationalOperationElement | Attribute): str
   if (element instanceof DateArithmeticOperation) return columnType(element.element);
   if (element instanceof ScalarFunctionOperation) return columnType(element.element); // an untyped one, such as orElse: what it is applied to
   if (element instanceof ArithmeticOperation) return 'DOUBLE'; // one of unknown kind
-  if (element instanceof Operation) return 'BOOLEAN'; // a condition shown as a column
+  if (element instanceof Operation || element instanceof ExistsOperation || element instanceof NotExistsOperation) return 'BOOLEAN'; // a condition shown as a column
   return 'VARCHAR';
 }
 
@@ -1885,6 +1885,7 @@ class SQLQueryGenerator {
       }
       return sql;
     }
+    if (op instanceof BooleanAttribute) return this.buildFilter(op.isTrue());   // a boolean column alone is the condition: the same as .eq(true)
     if (op instanceof ConstantOperation) return constantValueString(op, this._dialect);
     if (op instanceof ScalarFunctionOperation || op instanceof ArithmeticOperation || op instanceof IntervalOperation
         || op instanceof ConcatOperation || op instanceof DateTruncOperation || op instanceof DateExtractOperation || op instanceof DateArithmeticOperation
