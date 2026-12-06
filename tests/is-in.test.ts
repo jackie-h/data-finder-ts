@@ -21,7 +21,9 @@ const where = (op: Operation) => toSql(null, null, [id], table, op).split(' WHER
 describe('SQL rendering', () => {
   it('renders strings, numbers, dates and booleans as literals', () => {
     expect(where(name.isIn(['John', 'Peter']))).toBe("t0.first_name IN ('John', 'Peter')");
-    expect(where(name.isNotIn(['John', 'Peter']))).toBe("(t0.first_name NOT IN ('John', 'Peter') OR t0.first_name IS NULL)");
+    expect(where(name.isNotIn(['John', 'Peter']))).toBe("t0.first_name NOT IN ('John', 'Peter') OR t0.first_name IS NULL");
+    // an AND brackets it, as it is an OR
+    expect(where(id.gt(1).and(name.isNotIn(['John'])))).toBe("t0.id > 1 AND (t0.first_name NOT IN ('John') OR t0.first_name IS NULL)");
     expect(where(id.isIn([2, 3]))).toBe('t0.id IN (2, 3)');
     expect(where(new DoubleAttribute('Price', 'price', 'DOUBLE', new Table('people', [])).isIn([1.5, 2]))).toBe('t0.price IN (1.5, 2)');
     expect(where(new BooleanAttribute('Active', 'active', 'BOOLEAN', new Table('people', [])).isIn([true]))).toBe('t0.active IN (TRUE)');

@@ -12,7 +12,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'float-constant-cast': [
   ],
   'not-parenthesised': [
-    "company > string_is_not_in",
   ],
   'float-constant-text': [
     "tpch_bih_partsupp > R4",
