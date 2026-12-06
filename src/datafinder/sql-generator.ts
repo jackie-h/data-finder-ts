@@ -695,12 +695,9 @@ function buildJoinFilterFromProperties(
  */
 function withAncestors(nodes: Iterable<JoinTreeNodeOperation>): JoinTreeNodeOperation[] {
   const ordered = new Set<JoinTreeNodeOperation>();
-  const add = (node: JoinTreeNodeOperation): void => {
-    if (ordered.has(node)) return;
-    if (node.parent !== undefined) add(node.parent);
-    ordered.add(node);
-  };
-  for (const node of nodes) add(node);
+  for (const node of nodes) {
+    for (const step of [...node.ancestors(true)].reverse()) ordered.add(step);
+  }
   return [...ordered];
 }
 
@@ -729,7 +726,7 @@ function existsOnlyNodes(expressions: (RelationalOperationElement | undefined)[]
   for (const expression of expressions) walkRefs(expression, collect, collectNode);
   const ancestors = new Set<JoinTreeNodeOperation>();
   for (const node of required) {
-    for (let parent = node.parent; parent !== undefined; parent = parent.parent) ancestors.add(parent);
+    for (const above of node.ancestors()) ancestors.add(above);
   }
   return [...required].filter(node =>
     node.many && !referenced.has(node) && !ancestors.has(node) && node.join.filter === undefined && hasKeys(node.join));
@@ -751,7 +748,7 @@ function datesForNode(
 ): { businessDate: Date | null; businessDateTo: Date | null; processingDatetime: Date | null; processingDatetimeTo: Date | null } {
   let explicitBusiness: Date | null = null;
   let explicitProcessing: Date | null = null;
-  for (let step: JoinTreeNodeOperation | undefined = node; step !== undefined; step = step.parent) {
+  for (const step of node.ancestors(true)) {
     if (explicitBusiness === null) explicitBusiness = step.businessDate;
     if (explicitProcessing === null) explicitProcessing = step.processingDatetime;
   }
@@ -843,8 +840,7 @@ function deriveJoins(
 
 /** Whether `step` is one of the steps below `node`, the one it is joined from or one joined from that. */
 function isBelow(step: JoinTreeNodeOperation | undefined, node: JoinTreeNodeOperation): boolean {
-  for (let each = step?.parent; each !== undefined; each = each.parent) if (each === node) return true;
-  return false;
+  return step !== undefined && [...step.ancestors()].some(above => above === node);
 }
 
 /**
@@ -1098,8 +1094,7 @@ export function needsParentheses(parent: LogicalOperation, child: RelationalOper
 /** Whether a value is read through a to-many association, so it repeats the row it is read for. */
 function reachesToMany(op: RelationalOperationElement): boolean {
   if (op instanceof ColumnWithJoin) {
-    for (let node = op.parent; node !== undefined; node = node.parent) if (node.many) return true;
-    return false;
+    return op.parent !== undefined && [...op.parent.ancestors(true)].some(step => step.many);
   }
   if (op instanceof UnaryOperation || op instanceof Alias) return reachesToMany(op.element);
   if (op instanceof BinaryOperation) return reachesToMany(op.left) || reachesToMany(op.right);
@@ -1312,8 +1307,7 @@ function sortTarget(sort: SortOperation): string {
     if (!expressionIds.has(column)) expressionIds.set(column, nextExpressionId++);
     return JSON.stringify(['expression', expressionIds.get(column)]);
   }
-  const joins: string[] = [];
-  for (let node = column.parent; node !== undefined; node = node.parent) joins.push(node.join.name);
+  const joins = column.parent === undefined ? [] : [...column.parent.ancestors(true)].map(step => step.join.name);
   return JSON.stringify([column.column.ownerName, column.column.name, joins]);
 }
 
@@ -1819,9 +1813,7 @@ class SQLQueryGenerator {
     const split = new Set<JoinTreeNodeOperation>();
     for (const node of inWhere) {
       if (!read.has(node) || this._elidableNodes.has(node) || node.many || !isMilestonedStep(node)) continue;
-      let ancestor = node.parent;
-      while (ancestor !== undefined && !isMilestonedStep(ancestor)) ancestor = ancestor.parent;
-      if (ancestor !== undefined) split.add(node);
+      if ([...node.ancestors()].some(isMilestonedStep)) split.add(node);
     }
     // a step that is read through a step that is joined twice is joined with that one
     for (let grew = true; grew;) {
@@ -1989,7 +1981,7 @@ class SQLQueryGenerator {
   private _correlatedSubquery(aggregate: AggregateOperation, reached: JoinTreeNodeOperation[]): string {
     const steps = new Set<JoinTreeNodeOperation>();
     for (const reachedNode of reached) {
-      for (let node: JoinTreeNodeOperation | undefined = reachedNode; node !== undefined; node = node.parent) steps.add(node);
+      for (const node of reachedNode.ancestors(true)) steps.add(node);
     }
     const tops = [...steps].filter(node => node.parent === undefined);
     if (tops.length !== 1 || !tops[0].many) {
@@ -1997,7 +1989,7 @@ class SQLQueryGenerator {
         + 'the first step it follows is to-one, which a subquery of it cannot be correlated to');
     }
     const top = tops[0];
-    const depth = (node: JoinTreeNodeOperation): number => { let n = 0; for (let p = node.parent; p !== undefined; p = p.parent) n++; return n; };
+    const depth = (node: JoinTreeNodeOperation): number => [...node.ancestors()].length;
     const ordered = [...steps].sort((a, b) => depth(a) - depth(b));
     const outer = this._correlated;
     this._correlated = new Map([...outer, ...ordered.map(node => [node, new CorrelatedStep(node)] as const)]);
@@ -2240,7 +2232,7 @@ function viewJoinNodes(view: View): JoinTreeNodeOperation[] {
 /** Throws ViewDefinitionError unless every joined milestoned table can be pinned to the root row's point in time. */
 export function checkViewJoins(view: View): void {
   for (const node of viewJoinNodes(view)) {
-    for (let step: JoinTreeNodeOperation | undefined = node; step !== undefined; step = step.parent) {
+    for (const step of node.ancestors(true)) {
       if (step.businessDate !== null || step.processingDatetime !== null) {
         throw new ViewDefinitionError(
           `'${step.join.name}' was given a date, but a view has no dates: each joined table is pinned to the point in time of the row it is joined from`);

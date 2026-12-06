@@ -964,6 +964,15 @@ export class JoinTreeNodeOperation {
     readonly businessDate: Date | null = null,
     readonly processingDatetime: Date | null = null,
   ) {}
+
+  /** The steps this one is reached through, nearest first and ending at the step read from the root: this step first when `includeSelf`. */
+  *ancestors(includeSelf = false): Generator<JoinTreeNodeOperation> {
+    let step: JoinTreeNodeOperation | undefined = includeSelf ? this : this.parent;
+    while (step !== undefined) {
+      yield step;
+      step = step.parent;
+    }
+  }
 }
 
 export class ColumnWithJoin extends RelationalOperationElement {
