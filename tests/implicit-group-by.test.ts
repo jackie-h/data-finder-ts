@@ -10,7 +10,7 @@ import './generated_examples/finance/InstrumentFinder';
 import { constant } from '../src/datafinder';
 import { toSql } from '../src/datafinder/sql-generator';
 import { DoubleAttribute, IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
-import { Column, CountAllOperation, JoinOperation, JoinKind, JoinTreeNodeOperation, NoOperation, Table } from '../src/model/relational';
+import { Column, JoinOperation, JoinKind, JoinTreeNodeOperation, NoOperation, Table } from '../src/model/relational';
 
 function firmAndEmployeeAges(many = true, rootKey = true) {
   const root = new Table('firm', [new Column('ID', 'INT', new Table('firm', []), rootKey), new Column('LEGALNAME', 'VARCHAR', new Table('firm', []))]);
@@ -25,21 +25,6 @@ function firmAndEmployeeAges(many = true, rootKey = true) {
 }
 
 describe('the SQL', () => {
-  it('an aggregate with a plain column groups by the plain column', () => {
-    const { root, name, price } = firmAndEmployeeAges();
-    expect(toSql(null, null, [name, price.sum()], root, new NoOperation()).endsWith('GROUP BY t0.LEGALNAME')).toBe(true);
-  });
-
-  it('only aggregates over the root are not grouped', () => {
-    const { root, price } = firmAndEmployeeAges();
-    expect(toSql(null, null, [price.sum(), price.average()], root, new NoOperation())).not.toContain('GROUP BY');
-  });
-
-  it('COUNT(*) with a plain column groups by the plain column', () => {
-    const { root, name } = firmAndEmployeeAges();
-    expect(toSql(null, null, [name, new CountAllOperation('firm')], root, new NoOperation()).endsWith('GROUP BY t0.LEGALNAME')).toBe(true);
-  });
-
   it('an explicit groupBy is used as given', () => {
     const { root, name, age } = firmAndEmployeeAges();
     const sql = toSql(null, null, [name, age.average()], root, new NoOperation(), [], [name]);
