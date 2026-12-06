@@ -20,6 +20,7 @@ import {
   Arithmetic,
   DATE_ONLY_PATTERN,
   BooleanConstantOperation,
+  Decimal,
   DecimalConstantOperation,
   AggregateOperation,
   AggregateConstructor,
@@ -273,32 +274,32 @@ export class DecimalAttribute extends NumericAttribute<DecimalAggregateOperation
   ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
-    return new DecimalConstantOperation(Number(value));
+    return new DecimalConstantOperation(value instanceof Decimal ? value : Number(value));
   }
 
   /** Filter to rows where this attribute equals `value`. */
-  eq(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.EQUAL, value, () => new DecimalConstantOperation((value as number)));
+  eq(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.EQUAL, value, () => this.toConstant(value as AttributeValue));
   }
   /** Filter to rows where this attribute does not equal `value`. */
-  ne(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new DecimalConstantOperation((value as number)));
+  ne(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => this.toConstant(value as AttributeValue));
   }
   /** Filter to rows where this attribute is greater than `value`. */
-  gt(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN, value, () => new DecimalConstantOperation((value as number)));
+  gt(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.GREATER_THAN, value, () => this.toConstant(value as AttributeValue));
   }
   /** Filter to rows where this attribute is less than `value`. */
-  lt(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN, value, () => new DecimalConstantOperation((value as number)));
+  lt(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.LESS_THAN, value, () => this.toConstant(value as AttributeValue));
   }
   /** Filter to rows where this attribute is greater than or equal to `value`. */
-  gte(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => new DecimalConstantOperation((value as number)));
+  gte(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => this.toConstant(value as AttributeValue));
   }
   /** Filter to rows where this attribute is less than or equal to `value`. */
-  lte(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => new DecimalConstantOperation((value as number)));
+  lte(value: Operand<number | Decimal>): ComparisonOperation {
+    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => this.toConstant(value as AttributeValue));
   }
 }
 

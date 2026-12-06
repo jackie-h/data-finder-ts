@@ -244,8 +244,45 @@ export class CurrentTimestampOperation extends ConstantOperation {
   comparisonOperand(): RelationalOperationElement { return this; }
 }
 
+/**
+ * A decimal number as its digits, as Python's `decimal.Decimal` is: `decimal('0.10')` keeps its trailing zero, so it is written as
+ * `CAST('0.10' AS DECIMAL(2, 2))`, where a number such as `0.1` would be written bare.
+ */
+export class Decimal {
+  readonly text: string;
+
+  constructor(value: string | number) {
+    const text = typeof value === 'number' ? String(value) : value.trim();
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) throw new TypeError(`A decimal is written as digits with an optional sign and fraction, not '${String(value)}'`);
+    const negative = text.startsWith('-');
+    const [whole, fraction = ''] = text.replace(/^[+-]/, '').split('.');
+    this.text = (negative ? '-' : '') + (whole === '' ? '0' : whole) + (fraction === '' ? '' : '.' + fraction);
+  }
+
+  /** The digits after the point. */
+  get scale(): number { return (this.text.split('.')[1] ?? '').length; }
+
+  /** The digits, not counting the zeros before the first. */
+  get precision(): number {
+    const digits = this.text.replace(/^-/, '').replace('.', '').replace(/^0+/, '');
+    return Math.max(digits.length, this.scale, 1);
+  }
+
+  toNumber(): number { return Number(this.text); }
+  toString(): string { return this.text; }
+}
+
+/** A decimal from its digits: `decimal('0.10')`. */
+export const decimal = (value: string | number): Decimal => new Decimal(value);
+
 export class DecimalConstantOperation extends NumericConstantOperation {
-  constructor(readonly value: number) { super(); }
+  /** The number, and the digits it was given as when it is a `Decimal` (which are written as they are). */
+  readonly value: number;
+  readonly decimal?: Decimal;
+  constructor(value: number | Decimal) {
+    super();
+    if (value instanceof Decimal) { this.decimal = value; this.value = value.toNumber(); } else this.value = value;
+  }
   numberKind(): 'decimal' { return 'decimal'; }
   aggregateKind(): AggregateConstructor<DecimalAggregateOperation> { return DecimalAggregateOperation; }
 }
@@ -1180,6 +1217,7 @@ export function valueOperand(value: unknown): ConstantOperation {
     return Number.isInteger(value) ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
   }
   if (typeof value === 'string') return new StringConstantOperation(value);
+  if (value instanceof Decimal) return new DecimalConstantOperation(value);
   if (value instanceof DateOnly) return new DateConstantOperation(value); // before Date: DateOnly is a Date
   if (value instanceof Date) return new DateTimeConstantOperation(value);
   if (value instanceof Interval) return new IntervalConstantOperation(value);
@@ -1446,13 +1484,13 @@ export interface NumericOperand extends Typed<number> {
 }
 
 /** A number or a numeric expression: what arithmetic takes on the other side. */
-export type ArithmeticOperand = number | NumericOperand;
+export type ArithmeticOperand = number | Decimal | NumericOperand;
 
 /**
  * The kind of number an operand is: an expression says; a whole-number literal is an integer and a fractional one a
  * double (`1` and `1.0` are the same number in JavaScript); a `number` that is not a literal is not known.
  */
-export type OperandKind<O> = O extends number
+export type OperandKind<O> = O extends Decimal ? 'decimal' : O extends number
   ? (number extends O ? 'unknown' : `${O}` extends `${bigint}` ? 'integer' : 'double')
   : O extends { numberKind(): infer B } ? (B extends NumberKind ? B : 'unknown') : 'unknown';
 
@@ -1491,7 +1529,10 @@ export abstract class Arithmetic<K extends NumberKind> {
     this.assertNumeric();
     let operand: RelationalOperationElement;
     let otherKind: NumberKind;
-    if (typeof other === 'number') {
+    if (other instanceof Decimal) {
+      operand = new DecimalConstantOperation(other);
+      otherKind = 'decimal';
+    } else if (typeof other === 'number') {
       if (!Number.isFinite(other)) throw new TypeError('Arithmetic is between numbers and numeric columns, not a non-finite number');
       operand = valueOperand(other);
       otherKind = Number.isInteger(other) ? 'integer' : 'double';
