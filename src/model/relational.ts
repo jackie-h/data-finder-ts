@@ -1544,7 +1544,9 @@ export abstract class Arithmetic<K extends NumberKind> {
     const kind = operator === ArithmeticOperator.DIVIDE
       ? (this.numberKind() === 'unknown' || otherKind === 'unknown' ? 'unknown' : 'double')
       : combinedKind(this.numberKind(), otherKind);
-    return arithmeticOfKind(kind, this.arithmeticOperand(), operator, operand);
+    const result = arithmeticOfKind(kind, this.arithmeticOperand(), operator, operand);
+    result.integerOperands = this.numberKind() === 'integer' && otherKind === 'integer';
+    return result;
   }
 
   /** `this + other`. */
@@ -1583,6 +1585,9 @@ export class ArithmeticOperation<K extends NumberKind = NumberKind> extends Bina
     right: RelationalOperationElement,
     readonly displayName?: string,
   ) { super(left, right); }
+
+  /** Both operands are integers: a division of them is a double, though some SQL gives an integer, so the SQL casts the dividend. */
+  integerOperands = false;
 
   /** Sort by this expression, smallest first. */
   ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
