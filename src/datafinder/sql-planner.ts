@@ -607,7 +607,7 @@ export class QueryPlanner {
     if (op instanceof AggregateOperation && op.window === undefined) {
       const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, steps);
-      if ([...steps.values()].some(step => step.many)) return this._correlatedSubquery(op, [...steps.values()]) as unknown as RelationalOperationElement;   // a query of one column is the value of the aggregate
+      if ([...steps.values()].some(step => step.many)) return this._correlatedSubquery(op, [...steps.values()]);   // a query of one column is the value of the aggregate
       return op;
     }
     if (op instanceof ArithmeticOperation) {

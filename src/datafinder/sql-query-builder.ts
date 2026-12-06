@@ -731,10 +731,9 @@ export function columnName(element: RelationalOperationElement | Attribute): str
 /** The database type of what a result column holds, so a query over the result can compare it as that type. */
 export function columnType(element: RelationalOperationElement | Attribute): string {
   if (element instanceof Alias) return columnType(element.element);
-  if ((element as unknown) instanceof QuerySpecification) { // a query that is a value has one column, and is of its type
-    const query = element as unknown as QuerySpecification;
-    if (query.columns.length !== 1) throw new Error('A query is a value when it has one column');
-    return columnType(query.columns[0]);
+  if (element instanceof QuerySpecification) { // a query that is a value has one column, and is of its type
+    if (element.columns.length !== 1) throw new Error('A query is a value when it has one column');
+    return columnType(element.columns[0]);
   }
   if (element instanceof Attribute) return element.column().type;
   if (element instanceof ColumnWithJoin) return element.column.type;
