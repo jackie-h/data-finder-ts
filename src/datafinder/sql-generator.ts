@@ -76,6 +76,7 @@ import {
   BiTemporalColumns,
   BusinessDateAndProcessingTemporalColumns,
   BusinessDateRangeColumns,
+  type ProcessingRangeColumns,
   MilestoningColumns,
   ProcessingTemporalColumns,
   SingleBusinessDateColumn,
@@ -462,14 +463,33 @@ function processingPredicate(
     return snapshotAttribute(mc, joinNode).eq(processingDatetime);
   }
   if (!hasProcessingRange(mc)) return null;
-  const startAt = new DateTimeAttribute('start_at', mc.startAtColumn.name, mc.startAtColumn.type, mc.startAtColumn.ownerRelation, joinNode);
-  const endAt = new DateTimeAttribute('end_at', mc.endAtColumn.name, mc.endAtColumn.type, mc.endAtColumn.ownerRelation, joinNode);
+  const [startAt, endAt] = processingInterval(mc, joinNode);
   return new LogicalOperation(startAt.lte(processingDatetime), LogicalOperator.AND, openEndClause(endAt, processingDatetime, mc.processingInfiniteDatetime));
 }
 
 function snapshotAttribute(mc: SingleProcessingDatetimeColumn, joinNode?: JoinTreeNodeOperation): DateTimeAttribute {
   const column = mc.processingDatetimeColumn;
   return new DateTimeAttribute('processing_datetime', column.name, column.type, column.ownerRelation, joinNode);
+}
+
+/** The start and the end of the processing range of the table, read through the step. */
+function processingInterval(mc: ProcessingRangeColumns, joinNode?: JoinTreeNodeOperation): [DateTimeAttribute, DateTimeAttribute] {
+  const { startAtColumn: start, endAtColumn: end } = mc;
+  return [new DateTimeAttribute('start_at', start.name, start.type, start.ownerRelation, joinNode),
+          new DateTimeAttribute('end_at', end.name, end.type, end.ownerRelation, joinNode)];
+}
+
+/** The start and the end of the business range of the table, read through the step. */
+function businessInterval(mc: BusinessDateRangeColumns, joinNode?: JoinTreeNodeOperation): [DateAttribute, DateAttribute] {
+  const { businessDateFromColumn: start, businessDateToColumn: end } = mc;
+  return [new DateAttribute('business_date_from', start.name, start.type, start.ownerRelation, joinNode),
+          new DateAttribute('business_date_to', end.name, end.type, end.ownerRelation, joinNode)];
+}
+
+/** The business date column of the table, read through the step. */
+function businessDateAttribute(mc: SingleBusinessDateColumn | BusinessDateAndProcessingTemporalColumns, joinNode?: JoinTreeNodeOperation): DateAttribute {
+  const column = mc.businessDateColumn;
+  return new DateAttribute('business_date', column.name, column.type, column.ownerRelation, joinNode);
 }
 
 /** The table's processing range overlaps the processing range, or its processing snapshot column is within it. */
@@ -484,8 +504,7 @@ function processingRangePredicate(
     return new LogicalOperation(snapshot.gte(processingFrom), LogicalOperator.AND, snapshot.lte(processingTo));
   }
   if (!hasProcessingRange(mc)) return null;
-  const startAt = new DateTimeAttribute('start_at', mc.startAtColumn.name, mc.startAtColumn.type, mc.startAtColumn.ownerRelation, joinNode);
-  const endAt = new DateTimeAttribute('end_at', mc.endAtColumn.name, mc.endAtColumn.type, mc.endAtColumn.ownerRelation, joinNode);
+  const [startAt, endAt] = processingInterval(mc, joinNode);
   return new LogicalOperation(startAt.lte(processingTo), LogicalOperator.AND, openEndClause(endAt, processingFrom, mc.processingInfiniteDatetime));
 }
 
@@ -497,12 +516,11 @@ function businessPredicate(
 ): Operation | null {
   if (businessDate === null) return null;
   if (mc instanceof BusinessDateRangeColumns) {
-    const dateFrom = new DateAttribute('business_date_from', mc.businessDateFromColumn.name, mc.businessDateFromColumn.type, mc.businessDateFromColumn.ownerRelation, joinNode);
-    const dateTo = new DateAttribute('business_date_to', mc.businessDateToColumn.name, mc.businessDateToColumn.type, mc.businessDateToColumn.ownerRelation, joinNode);
+    const [dateFrom, dateTo] = businessInterval(mc, joinNode);
     return new LogicalOperation(dateFrom.lte(businessDate), LogicalOperator.AND, openEndClause(dateTo, businessDate, mc.businessInfiniteDatetime));
   }
   if (mc instanceof BusinessDateAndProcessingTemporalColumns || mc instanceof SingleBusinessDateColumn) {
-    const businessAtt = new DateAttribute('business_date', mc.businessDateColumn.name, mc.businessDateColumn.type, mc.businessDateColumn.ownerRelation, joinNode);
+    const businessAtt = businessDateAttribute(mc, joinNode);
     return businessAtt.eq(businessDate);
   }
   return null;
@@ -517,12 +535,11 @@ function businessRangePredicate(
 ): Operation | null {
   if (businessDateFrom === null || businessDateTo === null) return null;
   if (mc instanceof BusinessDateRangeColumns) {
-    const dateFrom = new DateAttribute('business_date_from', mc.businessDateFromColumn.name, mc.businessDateFromColumn.type, mc.businessDateFromColumn.ownerRelation, joinNode);
-    const dateTo = new DateAttribute('business_date_to', mc.businessDateToColumn.name, mc.businessDateToColumn.type, mc.businessDateToColumn.ownerRelation, joinNode);
+    const [dateFrom, dateTo] = businessInterval(mc, joinNode);
     return new LogicalOperation(dateFrom.lte(businessDateTo), LogicalOperator.AND, openEndClause(dateTo, businessDateFrom, mc.businessInfiniteDatetime));
   }
   if (mc instanceof BusinessDateAndProcessingTemporalColumns || mc instanceof SingleBusinessDateColumn) {
-    const businessAtt = new DateAttribute('business_date', mc.businessDateColumn.name, mc.businessDateColumn.type, mc.businessDateColumn.ownerRelation, joinNode);
+    const businessAtt = businessDateAttribute(mc, joinNode);
     return new LogicalOperation(businessAtt.gte(businessDateFrom), LogicalOperator.AND, businessAtt.lte(businessDateTo));
   }
   return null;
@@ -568,6 +585,20 @@ function buildMilestoningFilterOperationForDateRange(
     processing,
     businessRangePredicate(mc, businessDateFrom, businessDateTo, joinNode),
   ]);
+}
+
+/** The milestoning filter of the table for the dates: a point in time on each axis, or a range on the axis given an end. */
+function milestoningFilter(
+  table: Table | TableAlias,
+  businessDate: Date | null,
+  businessDateTo: Date | null,
+  processingDatetime: Date | null,
+  processingDatetimeTo: Date | null,
+  joinNode?: JoinTreeNodeOperation,
+): Operation | null {
+  return businessDateTo !== null || processingDatetimeTo !== null
+    ? buildMilestoningFilterOperationForDateRange(businessDate, businessDateTo, processingDatetime, table, joinNode, processingDatetimeTo)
+    : buildMilestoningFilterOperation(businessDate, processingDatetime, table, joinNode);
 }
 
 type RefVisitor = (ref: Attribute | ColumnWithJoin) => void;
@@ -780,9 +811,7 @@ function deriveJoins(
   const { businessDate, businessDateTo, processingDatetime, processingDatetimeTo } = asOf;
   const milestoningFor = (t: Table | TableAlias, node: JoinTreeNodeOperation) => {
     const dates = datesForNode(node, businessDate, businessDateTo, processingDatetime, processingDatetimeTo);
-    return dates.businessDateTo !== null || dates.processingDatetimeTo !== null
-      ? buildMilestoningFilterOperationForDateRange(dates.businessDate, dates.businessDateTo, dates.processingDatetime, t, node, dates.processingDatetimeTo)
-      : buildMilestoningFilterOperation(dates.businessDate, dates.processingDatetime, t, node);
+    return milestoningFilter(t, dates.businessDate, dates.businessDateTo, dates.processingDatetime, dates.processingDatetimeTo, node);
   };
   const joinFilters = joinFiltersOf(requiredJoinNodes([...columns, ...groupBy, ...orderBy, op]),
     node => milestoningColumnsOf(node.join.table) === undefined ? null : milestoningFor(node.join.table, node));
@@ -1039,9 +1068,7 @@ function buildQuerySpecification(
 ): OrderedQuerySpecification {
   let milestoned: Operation | undefined;
   if (milestoningColumnsOf(table) !== undefined) {
-    const found = businessDateTo !== null || processingDatetimeTo !== null
-      ? buildMilestoningFilterOperationForDateRange(businessDate, businessDateTo, processingDatetime, table as Table | TableAlias, undefined, processingDatetimeTo)
-      : buildMilestoningFilterOperation(businessDate, processingDatetime, table as Table | TableAlias, undefined);
+    const found = milestoningFilter(table as Table | TableAlias, businessDate, businessDateTo, processingDatetime, processingDatetimeTo);
     if (found !== null) milestoned = found;
   }
   const asOf = new AsOf(businessDate, businessDateTo, processingDatetime, processingDatetimeTo, milestoned);
