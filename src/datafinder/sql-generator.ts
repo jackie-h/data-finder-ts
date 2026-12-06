@@ -5,7 +5,7 @@ import { View } from '../model/view';
 import { BooleanAttribute } from './typed-attributes';
 import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
 import { TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
-import { JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, needsParentheses } from './sql-strings';
+import { JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
 
 /** A join as it is written: its kind, the relation it reads (under its alias), its ON condition, and the filter ANDed to that. */
 class Join {
@@ -290,18 +290,14 @@ class SQLQueryGenerator {
       return new TableAliasColumn(column, this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(parent)));
     }
     if (op instanceof Column) return new TableAliasColumn(op, this._tableAliasForTable(op.ownerRelation));
-    if (op instanceof CaseOperation) return new RenderedSql(this._caseSql(op));
-    if (isCondition(op)) return new RenderedSql(this.buildFilter(op as Operation)); // a condition inside an expression, such as the argument of an aggregate
+    if (op instanceof CaseOperation) {
+      const condition = this._condition(this._guarded(op.condition));
+      const then = op.then instanceof ConstantOperation ? op.then : this._rewriteOperation(op.then);
+      const fallback = op.fallback === undefined || op.fallback instanceof ConstantOperation ? op.fallback : this._rewriteOperation(op.fallback);
+      return new CaseOperation(condition, then, fallback, op.displayName);
+    }
+    if (isCondition(op)) return this._condition(op as Operation); // a condition inside an expression, such as the argument of an aggregate
     return undefined;
-  }
-
-  /** The CASE written out now: its condition can only be rendered while the query is being built. */
-  private _caseSql(op: CaseOperation): string {
-    const branch = (value: RelationalOperationElement): string =>
-      value instanceof ConstantOperation ? constantValueString(value, this._dialect) : sqlOperationToString(this._rewriteOperation(value), this._dialect);
-    let sql = 'CASE WHEN ' + this.buildFilter(this._guarded(op.condition)) + ' THEN ' + branch(op.then);
-    if (op.fallback !== undefined) sql += ' ELSE ' + branch(op.fallback);
-    return sql + ' END';
   }
 
   private processSelect(cols: (Attribute | RelationalOperationElement)[]): void {
@@ -410,7 +406,7 @@ class SQLQueryGenerator {
     } else if (col instanceof DateTruncOperation) {
       this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? findColumn(col).column.name));
     } else if (isCondition(col)) {
-      this._select.push(new Alias(new RenderedSql(this.buildFilter(this._guarded(col))), 'Expression'));
+      this._select.push(new Alias(this._condition(this._guarded(col)), 'Expression'));
     } else if (col instanceof ConstantOperation) {
       this._select.push(new Alias(col, 'Constant'));
     } else if (col instanceof CountAllOperation) {
@@ -519,58 +515,59 @@ class SQLQueryGenerator {
   }
 
   buildFilter(op: RelationalOperationElement): string {
-    if (op instanceof NoOperation) return '';
-    if (op instanceof ExistsOperation) {
-      const col = op.node.join.keys()[1];
-      return this.buildFilter(new ColumnWithJoin(col, op.node)) + ' IS NOT NULL';
+    return sqlConditionToString(this._condition(op), this._dialect);
+  }
+
+  /** The column read under the alias of its table, with the join it is read through added to the query. */
+  private _columnReference(op: ColumnWithJoin | Column): TableAliasColumn {
+    if (op instanceof Column) return new TableAliasColumn(op, this._tableAliasForTable(op.ownerRelation));
+    const { column, parent: node } = this._resolve(op);
+    let alias: TableAlias;
+    if (node !== undefined) {
+      alias = this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(node));
+      this._addJoin(node);
+    } else {
+      alias = this._tableAliasForTable(column.ownerRelation);
+    }
+    return new TableAliasColumn(column, alias);
+  }
+
+  /**
+   * The condition (or the value in it) with each column read under the alias of its table, each join it needs added to the query, and the parts
+   * that depend on the query written out: a missing value that a NOT IN has to match, the relation an EXISTS reads, a to-many aggregate as the
+   * subquery that is its value. `sqlConditionToString` writes the result.
+   */
+  private _condition(op: RelationalOperationElement): RelationalOperationElement {
+    if (op instanceof NoOperation) return op;
+    if (op instanceof ExistsOperation || op instanceof NotExistsOperation) {
+      const reference = this._columnReference(new ColumnWithJoin(op.node.join.keys()[1], op.node));
+      return op instanceof ExistsOperation ? new IsNotNullOperation(reference) : new IsNullOperation(reference);
     }
     if (op instanceof RelationExistsOperation) {
       const inner = this._tableAliasForTable(op.relation);
-      return 'EXISTS (SELECT 1 FROM ' + this._relationSql(inner) + ' AS ' + inner.name + ' WHERE ' + this.buildFilter(op.condition) + ')';
+      return new RenderedSql('EXISTS (SELECT 1 FROM ' + this._relationSql(inner) + ' AS ' + inner.name + ' WHERE ' + this.buildFilter(op.condition) + ')');
     }
-    if (op instanceof NotExistsOperation) {
-      const col = op.node.join.keys()[1];
-      return this.buildFilter(new ColumnWithJoin(col, op.node)) + ' IS NULL';
-    }
-    if (op instanceof InOperation) {
-      return this._inOperand(op.element) + ' IN (' + op.values.map(value => constantValueString(value, this._dialect)).join(', ') + ')';
-    }
+    if (op instanceof InOperation) return new InOperation(this._condition(op.element), op.values);
     if (op instanceof NotInOperation) {
-      const column = this._inOperand(op.element);
-      const sql = column + ' NOT IN (' + op.values.map(value => constantValueString(value, this._dialect)).join(', ') + ')';
+      const element = this._condition(op.element);
+      const notIn = new NotInOperation(element, op.values);
       // NULL NOT IN (...) is not true in SQL, so a nullable column has to match its NULLs explicitly
-      if (this._matchesNulls(op)) return sql + ' OR ' + column + ' IS NULL';
-      return sql;
+      return this._matchesNulls(op) ? new LogicalOperation(notIn, LogicalOperator.OR, new IsNullOperation(element)) : notIn;
     }
-    if (op instanceof NotOperation) return 'NOT (' + this.buildFilter(op.element) + ')';
-    if (op instanceof IsNotNullOperation) return this.buildFilter(op.element) + ' IS NOT NULL';
-    if (op instanceof IsNullOperation) return this.buildFilter(op.element) + ' IS NULL';
+    if (op instanceof NotOperation) return new NotOperation(this._condition(op.element));
+    if (op instanceof IsNotNullOperation) return new IsNotNullOperation(this._condition(op.element));
+    if (op instanceof IsNullOperation) return new IsNullOperation(this._condition(op.element));
     if (op instanceof LogicalOperation) {
-      let left = this.buildFilter(op.left);
-      let right = this.buildFilter(op.right);
-      // a NOT IN that matches the NULLs is an OR, which an AND brackets
-      const anded = op.operator === LogicalOperator.AND;
-      const ored = (child: RelationalOperationElement): boolean => anded && child instanceof NotInOperation && this._matchesNulls(child);
-      if (needsParentheses(op, op.left) || ored(op.left)) left = '(' + left + ')';
-      if (needsParentheses(op, op.right) || ored(op.right)) right = '(' + right + ')';
-      return left + LOGICAL_OPERATOR_STR[op.operator] + right;
-    }
-    if (op instanceof ComparisonOperation && op.operator === ComparisonOperator.MATCHES) {
-      return this._dialect.regexMatches(this.buildFilter(op.left), this.buildFilter(op.right));
+      const left = this._condition(op.left);
+      return new LogicalOperation(left, op.operator, this._condition(op.right));
     }
     if (op instanceof ComparisonOperation) {
-      let sql = this.buildFilter(op.left) + COMPARISON_OPERATOR_STR[op.operator] + this.buildFilter(op.right);
-      if ((op.operator === ComparisonOperator.LIKE || op.operator === ComparisonOperator.NOT_LIKE)
-        && op.right instanceof StringConstantOperation
-        && (op.right.value.includes(LIKE_ESCAPE) || op.right.value.includes('\\'))) {
-        // the pattern has a literal %, _ or escape character in it, or a backslash, which Postgres and Databricks
-        // would otherwise take as LIKE's own escape
-        sql += " ESCAPE '" + LIKE_ESCAPE + "'";
-      }
-      return sql;
+      const left = this._condition(op.left);
+      return new ComparisonOperation(left, op.operator, this._condition(op.right));
     }
-    if (op instanceof BooleanAttribute) return this.buildFilter(op.isTrue());   // a boolean column alone is the condition: the same as .eq(true)
-    if (op instanceof ConstantOperation) return constantValueString(op, this._dialect);
+    if (op instanceof BooleanAttribute) return this._condition(op.isTrue());   // a boolean column alone is the condition: the same as .eq(true)
+    if (op instanceof ConstantOperation || op instanceof TableAliasColumn) return op;
+    if (op instanceof ColumnWithJoin || op instanceof Column) return this._columnReference(op);
     if (op instanceof ScalarFunctionOperation || op instanceof ArithmeticOperation || op instanceof IntervalOperation
         || op instanceof ConcatOperation || op instanceof DateTruncOperation || op instanceof DateExtractOperation || op instanceof DateArithmeticOperation
         || op instanceof DateDiffOperation || op instanceof AggregateOperation || op instanceof CountAllOperation || op instanceof CaseOperation) {
@@ -580,23 +577,7 @@ class SQLQueryGenerator {
       const required = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, required);
       for (const node of required.values()) this._addJoin(node);
-      return sqlOperationToString(this._rewriteOperation(op), this._dialect);
-    }
-    if (op instanceof ColumnWithJoin) {
-      const { column, parent: node } = this._resolve(op);
-      let ta: TableAlias;
-      if (node !== undefined) {
-        ta = this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(node));
-        this._addJoin(node);
-      } else {
-        ta = this._tableAliasForTable(column.ownerRelation);
-      }
-      return ta.name + '.' + column.name;
-    }
-    if (op instanceof TableAliasColumn) return op.tableAlias.name + '.' + op.column.name;
-    if (op instanceof Column) {
-      const ta = this._tableAliasForTable(op.ownerRelation);
-      return ta.name + '.' + op.name;
+      return this._rewriteOperation(op);
     }
     throw new Error('Unknown operation in buildFilter: ' + op.constructor.name);
   }
@@ -679,12 +660,6 @@ class SQLQueryGenerator {
   /** Whether a NOT IN also matches the rows with no value: a nullable column, as NULL NOT IN (...) is not true in SQL. */
   private _matchesNulls(op: NotInOperation): boolean {
     return op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable;
-  }
-
-  /** What IN is of: a condition is bracketed, as a comparison and an AND are looser than IN. */
-  private _inOperand(element: RelationalOperationElement): string {
-    const sql = this.buildFilter(element);
-    return isCondition(element) && !(element instanceof InOperation || element instanceof NotInOperation) ? '(' + sql + ')' : sql;
   }
 
   /** What follows FROM or JOIN: the table's name, or the query in parentheses, written by a generator of its own that numbers its aliases after this one's. */
