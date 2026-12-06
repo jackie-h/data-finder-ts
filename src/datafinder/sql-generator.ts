@@ -685,7 +685,7 @@ function buildJoinFilterFromProperties(
     else constant = new StringConstantOperation(String(value));
     ops.push(new ComparisonOperation(col, ComparisonOperator.EQUAL, constant));
   }
-  return ops.reduce((acc, op) => new LogicalOperation(acc, LogicalOperator.AND, op));
+  return andAll(ops)!;
 }
 
 /**
@@ -780,15 +780,12 @@ function joinFiltersOf(
 ): Map<JoinTreeNodeOperation, Operation> {
   const joinFilters = new Map<JoinTreeNodeOperation, Operation>();
   for (const node of withAncestors(nodes)) {
-    let combined: Operation | undefined;
-    if (Object.keys(node.join.filterKwargs).length > 0) {
-      combined = buildJoinFilterFromProperties(node, node.join.filterKwargs, node.join.filterColumnMap);
-    }
-    const milestonedOp = milestoning(node);
-    if (milestonedOp !== null) {
-      combined = combined === undefined ? milestonedOp : new LogicalOperation(combined, LogicalOperator.AND, milestonedOp);
-    }
-    if (combined !== undefined) joinFilters.set(node, combined);
+    const combined = andAll([
+      Object.keys(node.join.filterKwargs).length > 0
+        ? buildJoinFilterFromProperties(node, node.join.filterKwargs, node.join.filterColumnMap) : null,
+      milestoning(node),
+    ]);
+    if (combined !== null) joinFilters.set(node, combined);
   }
   return joinFilters;
 }
@@ -1259,14 +1256,19 @@ export function selectOver(query: OrderedQuerySpecification): { query: OrderedQu
   return { query: buildQuerySpecification(null, null, columns, alias, new NoOperation()), alias };
 }
 
+/** The column of `query`'s select list that `column` is, or undefined if the query does not show it. */
+function shownColumn(query: OrderedQuerySpecification, column: RelationalOperationElement): RelationalOperationElement | undefined {
+  const ref = columnOf(column);
+  return query.columns.find(shown => {
+    const element = shown instanceof Alias ? shown.element : shown;
+    return shown === column || element === column || (ref !== undefined && columnOf(element) === ref);
+  });
+}
+
 /** The sorts, which are of the columns `query` shows, as a SELECT over it reads them: the columns of `alias`. */
 function ownSorts(query: OrderedQuerySpecification, alias: TableAlias, sorts: readonly SortOperation[]): SortOperation[] {
   return sorts.map(sort => {
-    const ref = columnOf(sort.column);
-    const found = query.columns.find(shown => {
-      const element = shown instanceof Alias ? shown.element : shown;
-      return shown === sort.column || element === sort.column || (ref !== undefined && columnOf(element) === ref);
-    });
+    const found = shownColumn(query, sort.column);
     if (found === undefined) {
       throw new Error(`The rows after a limit or an offset are ordered by the columns of the result: ${JSON.stringify(query.columns.map(columnName))} (result.column('name').ascending())`);
     }
@@ -1276,13 +1278,7 @@ function ownSorts(query: OrderedQuerySpecification, alias: TableAlias, sorts: re
 
 /** Whether every sort of the query is of a column it shows, as SELECT DISTINCT ... ORDER BY needs. */
 function ordersByWhatItShows(query: OrderedQuerySpecification): boolean {
-  return query.orderBy.every(sort => {
-    const ref = columnOf(sort.column);
-    return query.columns.some(shown => {
-      const element = shown instanceof Alias ? shown.element : shown;
-      return element === sort.column || (ref !== undefined && columnOf(element) === ref);
-    });
-  });
+  return query.orderBy.every(sort => shownColumn(query, sort.column) !== undefined);
 }
 
 /**
@@ -2000,16 +1996,16 @@ class SQLQueryGenerator {
       if (top.join.filter !== undefined) conditions.push(this.buildFilter(top.join.filter));   // what the step was filtered by
       const topFilter = this._joinFilters.get(top);
       if (topFilter !== undefined) conditions.push(this.buildFilter(topFilter));
-      let joins = '';
+      const joins: Join[] = [];
       for (const node of ordered.slice(1)) {
         const target = this._tableAliasForTable(node.join.target, this._correlated.get(node));
         const on = [this.buildFilter(this._sided(node.join.operation, node))];
         if (node.join.filter !== undefined) on.push(this.buildFilter(node.join.filter));
         const filter = this._joinFilters.get(node);
         if (filter !== undefined) on.push(this.buildFilter(filter));
-        joins += ` ${JOIN_WORDS[node.join.kind]} JOIN ${this._relationSql(target)} AS ${target.name} ON (${on.join(' AND ')})`;
+        joins.push(new Join(node.join.kind, target, on.join(' AND ')));
       }
-      return `(SELECT ${value} FROM ${this._relationSql(first)} AS ${first.name}${joins} WHERE ${conditions.join(' AND ')})`;
+      return `(SELECT ${value} FROM ${this._relationSql(first)} AS ${first.name}${joins.map(j => this._joinSql(j)).join('')} WHERE ${conditions.join(' AND ')})`;
     } finally {
       this._correlated = outer;
     }
@@ -2071,13 +2067,15 @@ class SQLQueryGenerator {
       ? '(' + sql + ')' : sql;
   }
 
+  private _joinSql(j: Join): string {
+    return ' ' + JOIN_WORDS[j.kind] + ' JOIN ' + this._relationSql(j.target) + ' AS ' + j.target.name +
+      ' ON (' + j.condition + (j.filterSql ? ' AND ' + j.filterSql : '') + ')';
+  }
+
   buildQueryString(): string {
     // a query written in FROM is numbered before the ones written in the joins after it
     const from = Array.from(this._from).filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',');
-    const joins = this._join.map(j =>
-      ' ' + JOIN_WORDS[j.kind] + ' JOIN ' + this._relationSql(j.target) + ' AS ' + j.target.name +
-      ' ON (' + j.condition + (j.filterSql ? ' AND ' + j.filterSql : '') + ')',
-    );
+    const joins = this._join.map(j => this._joinSql(j));
 
     return (this._distinct ? 'SELECT DISTINCT ' : 'SELECT ') + this._select.map(ca => sqlOperationToString(ca, this._dialect)).join(',') +
       // a relation joined on a condition is written in its JOIN, not listed in FROM because a column of it was read
@@ -2161,10 +2159,6 @@ function asOfRootColumn(column: Column): Column {
   return new Column(column.name, column.type, column.ownerRelation);
 }
 
-function asOfAnd(ops: Operation[]): Operation {
-  return ops.reduce((result, op) => new LogicalOperation(result, LogicalOperator.AND, op));
-}
-
 /** `start <= point AND end > point` (or `end IS NULL` when open ends are NULL). */
 function asOfIntervalContains(start: Column, end: Column, point: Column, infiniteDatetime: string | undefined, node: JoinTreeNodeOperation): Operation {
   const afterStart = new ComparisonOperation(asOfColumn(start, node), ComparisonOperator.LESS_THAN_OR_EQUAL_TO, point);
@@ -2221,7 +2215,7 @@ export function buildAsOfJoinCondition(rootTable: Table, node: JoinTreeNodeOpera
       conditions.push(new ComparisonOperation(asOfColumn(child.businessDateColumn, node), ComparisonOperator.EQUAL, asOfRootColumn(point)));
     }
   }
-  return conditions.length > 0 ? asOfAnd(conditions) : null;
+  return andAll(conditions);
 }
 
 /** The joins a view needs, ancestors first. */
