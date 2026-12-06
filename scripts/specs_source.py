@@ -90,3 +90,4 @@ def data_dir() -> Path:
 if __name__ == '__main__':
     print(specs_dir())
     sql_dir('duckdb')
+    sql_dir('spark')

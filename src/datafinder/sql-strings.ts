@@ -4,7 +4,7 @@
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
 import { Operation, RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
-import { SqlDialect, sortSuffix } from './dialect';
+import { SqlDialect } from './dialect';
 import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
 
 export const JOIN_WORDS: Record<JoinKind, string> = {
@@ -233,8 +233,8 @@ handle(NoOperation, () => '');
 handle(TableAliasColumn, node => node.tableAlias.name + '.' + node.column.name);
 
 handle(StringConstantOperation, (node, d) => d.stringLiteral(node.value));
-handle(DateConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'DATE ') + sqlFormatDate(node.value));
-handle(DateTimeConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'TIMESTAMP ') + sqlFormatDatetime(node.value));
+handle(DateConstantOperation, (node, d, asOperand) => (asOperand ? sqlFormatDate(node.value) : d.dateLiteral(sqlFormatDate(node.value))));
+handle(DateTimeConstantOperation, (node, d, asOperand) => (asOperand ? sqlFormatDatetime(node.value) : d.timestampLiteral(sqlFormatDatetime(node.value))));
 handle(IntegerConstantOperation, node => String(node.value));
 // 200.0, so it stays a float
 handle(DoubleConstantOperation, node => Number.isInteger(node.value) && Math.abs(node.value) < 1e21 ? node.value.toFixed(1) : String(node.value));
@@ -244,7 +244,7 @@ handle(DecimalConstantOperation, node => node.decimal === undefined
   ? String(node.value) : cast(`'${node.decimal.text}'`, `DECIMAL(${node.decimal.precision}, ${node.decimal.scale})`));
 handle(IntervalConstantOperation, node => intervalLiteral(String(node.value.totalSeconds()), 'SECOND'));
 handle(CurrentDateOperation, () => 'CURRENT_DATE');
-handle(CurrentTimestampOperation, () => 'CURRENT_TIMESTAMP');
+handle(CurrentTimestampOperation, (_node, d) => d.currentTimestamp);
 
 handle(LogicalOperation, (node, d) => {
   let left = operand(node.left, d);
@@ -262,7 +262,8 @@ function inString(node: InOperation | NotInOperation, d: SqlDialect): string {
   if (isCondition(node.element) && !(node.element instanceof InOperation || node.element instanceof NotInOperation)) {
     element = '(' + element + ')';   // a comparison and an AND are looser than IN
   }
-  return element + (node instanceof NotInOperation ? ' NOT IN (' : ' IN (') + node.values.map(value => operand(value, d)).join(', ') + ')';
+  const values = '(' + node.values.map(value => operand(value, d)).join(', ') + ')';
+  return node instanceof NotInOperation ? d.notIn(element, values) : `${element} IN ${values}`;
 }
 handle(InOperation, inString);
 handle(NotInOperation, inString);
@@ -282,7 +283,7 @@ handle(ComparisonOperation, (node, d) => {
 
 handle(RelationExistsOperation, (node, d) => {
   if (!(node.relation instanceof TableAlias)) throw new TypeError('An EXISTS is written once the relation it reads is an alias');
-  return 'EXISTS (' + selectString('1', node.relation, [], operand(node.condition, d), false, d) + ')';
+  return d.exists(selectString('1', node.relation, [], operand(node.condition, d), false, d));
 });
 
 handle(WindowSpecification, (node, d) => {
@@ -293,7 +294,7 @@ handle(WindowSpecification, (node, d) => {
 });
 
 /** What a sort orders by (a column or an expression, or by its name a column of the select: an `Alias`), and where the missing values go. */
-handle(SortOperation, (node, d) => (node.column instanceof Alias ? d.quoteIdentifier(node.column.name) : toSqlString(node.column, d)) + sortSuffix(node));
+handle(SortOperation, (node, d) => (node.column instanceof Alias ? d.quoteIdentifier(node.column.name) : toSqlString(node.column, d)) + d.sortSuffix(node));
 
 handle(WindowFunctionOperation, (node, d) => {
   const args: string[] = [];
@@ -321,7 +322,7 @@ handle(AggregateOperation, (node, d) => {
     const values = node.operator === AggregateOperator.PERCENTILE_CONT ? cast(element, d.doubleType) : element;
     return `${node.operator}(${node.fraction}) WITHIN GROUP (${orderBy([values + d.percentileOrdering(node.fromLargest)])})`;
   }
-  return call(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator, element) + over(node.window, d);
+  return call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), element) + over(node.window, d);
 });
 
 handle(ScalarFunctionOperation, (node, d) => {
@@ -338,7 +339,7 @@ handle(ScalarFunctionOperation, (node, d) => {
   const args = [element];
   if (node.secondArg !== undefined) args.push(String(node.secondArg));
   args.push(...node.extraArgs.map(arg => extraArgSql(arg, d)));
-  const sql = call(SCALAR_SQL_NAMES[node.func]!, ...args);
+  const sql = node.func === ScalarFunction.MOD && args.length === 2 ? d.mod(args[0], args[1]) : call(d.functionName(SCALAR_SQL_NAMES[node.func]!), ...args);
   return node.cast ? cast(sql, node.cast) : sql;
 });
 
@@ -350,9 +351,9 @@ handle(RecentDayOfWeekOperation, (node, d) => {
   const date = cast(toSqlString(node.element, d), 'DATE');
   // the days back to that day of the week: 0 to 6 on or before the date, 1 to 7 before it
   const back = `((${d.isoDayOfWeek(date)} - ${node.day} + ${node.inclusive ? 7 : 6}) % 7${node.inclusive ? '' : ' + 1'})`;
-  return `(${date} - ${cast(back, 'INTEGER')})`;
+  return `(${date} - ${cast(back, d.integerType)})`;
 });
-handle(DateTruncOperation, (node, d) => cast(dateTrunc(node.part.toLowerCase(), toSqlString(node.element, d)), 'DATE'));
+handle(DateTruncOperation, (node, d) => cast(dateTrunc(d.truncPart(node.part), toSqlString(node.element, d)), 'DATE'));
 handle(DateArithmeticOperation, (node, d) => {
   const moved = `${toSqlString(node.element, d)} ${node.isAdd ? '+' : '-'} ${intervalString(node.n, node.unit)}`;
   // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
@@ -424,7 +425,7 @@ function selectString(columns: string, table: TableAlias | undefined, joins: rea
  */
 export function queryToString(query: QuerySpecification, d: SqlDialect): string {
   if (query.table !== undefined && !(query.table instanceof TableAlias)) throw new TypeError('A resolved query reads from an alias');
-  let sql = selectString(query.columns.map(column => toSqlString(column, d)).join(','), query.table, query.joins, operand(query.filter, d), query.distinct, d);
+  let sql = selectString(query.columns.map(column => toSqlString(column, d)).join(d.listSeparator), query.table, query.joins, operand(query.filter, d), query.distinct, d);
   if (query.groupBy.length > 0) sql += ' GROUP BY ' + query.groupBy.map(group => toSqlString(group, d)).join(', ');
   const having = query.having !== undefined ? operand(query.having, d) : '';
   if (having) sql += ' HAVING ' + having;
@@ -437,7 +438,7 @@ export function queryToString(query: QuerySpecification, d: SqlDialect): string 
       }
       sql += ' ' + orderBy(query.orderBy.map(sort => {
         const expression = sort.column instanceof Alias ? undefined : toSqlString(sort.column, d);
-        return expression !== undefined && shown.has(expression) ? shown.get(expression)! + sortSuffix(sort) : toSqlString(sort, d);
+        return expression !== undefined && shown.has(expression) ? shown.get(expression)! + d.sortSuffix(sort) : toSqlString(sort, d);
       }));
     }
     if (query.limit !== undefined) sql += ' LIMIT ' + query.limit;

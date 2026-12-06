@@ -1,7 +1,7 @@
 /** PostgreSQL: the SQL the generator writes, which the other dialects adjust. */
 import { DatePart, ScalarFunction } from '../../model/relational';
 import type { SqlDialect } from '../dialect';
-import { SECONDS_PER, daysBetween, doubleQuoted, keySql, pgvectorLiteral, quoted } from './shared';
+import { SECONDS_PER, daysBetween, sortSuffix, doubleQuoted, keySql, pgvectorLiteral, quoted } from './shared';
 
 const PGVECTOR_FUNCTIONS: Partial<Record<ScalarFunction, string>> = {
   [ScalarFunction.COSINE_DISTANCE]: 'COSINE_DISTANCE', [ScalarFunction.L2_DISTANCE]: 'L2_DISTANCE', [ScalarFunction.INNER_PRODUCT]: 'INNER_PRODUCT',
@@ -12,6 +12,17 @@ export const POSTGRES: SqlDialect = {
   quoteIdentifier: doubleQuoted,
   stringLiteral: quoted,
   doubleType: 'DOUBLE PRECISION',
+  integerType: 'INTEGER',
+  currentTimestamp: 'CURRENT_TIMESTAMP',
+  notIn: (element, values) => `${element} NOT IN ${values}`,
+  listSeparator: ',',
+  sortSuffix,
+  dateLiteral: quoted => `DATE ${quoted}`,
+  timestampLiteral: quoted => `TIMESTAMP ${quoted}`,
+  truncPart: part => part.toLowerCase(),
+  exists: select => `EXISTS (${select})`,
+  functionName: name => name,
+  mod: (left, right) => `MOD(${left}, ${right})`,
   isoDayOfWeek: expression => `EXTRACT(ISODOW FROM ${expression})`,
   dateDiff(unit, from, to) {
     // the number of `unit` boundaries from `from` to `to` (a year is a change of year, a day a change of date, a week the start of a week, on a

@@ -67,13 +67,16 @@ describe('null order', () => {
   it('is spelled out on every sort, whatever the database, so a sort is the same everywhere', () => {
     // a missing value is the smallest value: first when ascending and last when descending
     for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
-      expect(sql(dialect, name, [name.ascending()]), dialect).toMatch(/ORDER BY t0\.name ASC NULLS FIRST$/);
+      // Spark has a missing value first when ascending and last when descending, as it is here, so sqlglot leaves those out for it
+      expect(sql(dialect, name, [name.ascending()]), dialect).toMatch(dialect === 'databricks' ? /ORDER BY t0\.name ASC$/ : /ORDER BY t0\.name ASC NULLS FIRST$/);
       // DuckDB puts a missing value last, so sqlglot leaves the NULLS LAST of a descending sort out
-      expect(sql(dialect, name, [name.descending()]), dialect).toMatch(dialect === 'duckdb' ? /ORDER BY t0\.name DESC$/ : /ORDER BY t0\.name DESC NULLS LAST$/);
+      expect(sql(dialect, name, [name.descending()]), dialect).toMatch(dialect === 'postgres' ? /ORDER BY t0\.name DESC NULLS LAST$/ : /ORDER BY t0\.name DESC$/);
     }
   });
 
   it('nulls says otherwise', () => {
+    expect(sql('databricks', name, [name.ascending({ nulls: 'last' })])).toMatch(/ORDER BY t0\.name ASC NULLS LAST$/);
+    expect(sql('databricks', name, [name.descending({ nulls: 'first' })])).toMatch(/ORDER BY t0\.name DESC NULLS FIRST$/);
     expect(sql('postgres', name, [name.ascending({ nulls: 'last' })])).toMatch(/ORDER BY t0\.name ASC NULLS LAST$/);
     expect(sql('postgres', name, [name.descending({ nulls: 'first' })])).toMatch(/ORDER BY t0\.name DESC NULLS FIRST$/);
     expect(() => name.ascending({ nulls: 'middle' as never })).toThrow("nulls is 'first' or 'last'");
@@ -81,7 +84,7 @@ describe('null order', () => {
 
   it('applies inside a window and a string aggregate too', () => {
     const windowed = price.rank({ orderBy: price.descending() });
-    expect(sql('databricks', windowed)).toContain('ORDER BY t0.price DESC NULLS LAST)');
+    expect(sql('databricks', windowed)).toContain('ORDER BY t0.price DESC)');
     // Spark 3.5 has no LISTAGG: the values are collected, sorted with a comparator that says where a missing key goes, and joined
     const joined = sql('databricks', name.join(',', [name.ascending({ nulls: 'last' })]));
     expect(joined).toContain('ARRAY_JOIN(TRANSFORM(ARRAY_SORT(COLLECT_LIST(');
@@ -118,7 +121,7 @@ describe('what differs', () => {
   it('string aggregate', () => {
     expect(sql('postgres', name.join(', ', [name.ascending()]))).toContain("STRING_AGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
     expect(sql('duckdb', name.join(', ', [name.ascending()]))).toContain("LISTAGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
-    expect(sql('databricks', name.join(', ', [name.ascending()]))).toContain("COLLECT_LIST(CASE WHEN t0.name IS NOT NULL THEN STRUCT(t0.name AS v, t0.name AS k0) END)");
+    expect(sql('databricks', name.join(', ', [name.ascending()]))).toContain("COLLECT_LIST(CASE WHEN NOT t0.name IS NULL THEN STRUCT(t0.name AS v, t0.name AS k0) END)");
     expect(sql('databricks', name.join(', '))).toContain("ARRAY_JOIN(COLLECT_LIST(t0.name), ', ')");
     expect(sql('databricks', name.join('|'))).toContain("ARRAY_JOIN(COLLECT_LIST(t0.name), '|')");
     expect(sql('databricks', name.join('|'))).not.toContain('LISTAGG');

@@ -105,7 +105,6 @@
     "generate:specs": "uv run python scripts/generate_spec_tests.py",
     "generate:tpch": "uv run python scripts/generate_tpch_bih_specs.py",
     "check:dialects": "DIALECT_CORPUS=.dialect-corpus.json vitest run tests/dialects.test.ts && uv run python scripts/validate_dialects.py .dialect-corpus.json",
-    "check:dialects:specs": "npm run generate:specs && rm -rf .spec-sql && SPEC_SQL_DIR=.spec-sql vitest run tests/generated_specs && uv run python scripts/validate_dialects.py --specs .spec-sql",
     "spark:start": "scripts/spark-connect.sh start",
     "spark:stop": "scripts/spark-connect.sh stop",
     "test:spark": "npm run generate:specs && scripts/spark-connect.sh start && SPARK_SPECS=1 vitest run tests/generated_specs/spark; status=$?; scripts/spark-connect.sh stop; exit $status"
