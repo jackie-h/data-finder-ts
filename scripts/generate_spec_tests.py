@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^running_total_of_the_largest_sums|^total_of_the_largest_sums',
-     'an aggregate of aggregates over a to-many step, ordering or partitioning a window'),
 ]
 
 
