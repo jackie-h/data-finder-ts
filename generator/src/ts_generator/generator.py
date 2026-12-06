@@ -356,10 +356,8 @@ def parent_expr(join: Join, parent: str, with_dates: bool = False) -> str:
     ``dates`` the property was asked for with."""
     if not join.via:
         return parent
-    # The columns of a step through a class-less table are written without key flags, as the data-finder specs run them
-    # (their expected SQL has the join's own order, not the key-first order the flags would give).
     hops = ", ".join(
-        f"[{column_code(lhs, False)}, {table_code(rhs.table)}, {column_code(rhs, False)}"
+        f"[{column_code(lhs)}, {table_code(rhs.table)}, {column_code(rhs)}"
         + (f", {condition_code(condition, _is_self_join(lhs, rhs))}" if condition is not None else "") + "]"
         for (lhs, rhs), condition in zip(join.via, join.via_conditions))
     dates = (", dates?.businessDate == null ? null : convertDate(dates.businessDate)"
