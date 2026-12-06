@@ -253,6 +253,16 @@ function windowSpecToString(window: WindowSpecification, d: SqlDialect): string 
   return 'OVER (' + parts.join(' ') + ')';
 }
 
+/** The OVER clause that follows a function, with a space before it; `fallback` when the function has no window. */
+function over(window: WindowSpecification | undefined, d: SqlDialect, fallback = ''): string {
+  return window !== undefined ? ' ' + windowSpecToString(window, d) : fallback;
+}
+
+/** An extra argument of a function, written as a literal: a string quoted, a number as it is. */
+function extraArgSql(arg: unknown, d: SqlDialect): string {
+  return typeof arg === 'string' ? d.stringLiteral(arg) : String(arg);
+}
+
 const ARITHMETIC_PRECEDENCE: Record<ArithmeticOperator, number> = {
   [ArithmeticOperator.ADD]: 1,
   [ArithmeticOperator.SUBTRACT]: 1,
@@ -319,24 +329,21 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
       parts.push(sqlOperationToString(operation.element, d));
     }
     if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
-    for (const arg of operation.extraArgs) {
-      parts.push(typeof arg === 'string' ? d.stringLiteral(arg) : String(arg));
-    }
+    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
     const sql = fn + '(' + parts.join(', ') + ')';
-    return sql + (operation.window !== undefined ? ' ' + windowSpecToString(operation.window, d) : ' OVER ()');
+    return sql + over(operation.window, d, ' OVER ()');
   }
   if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.COUNT_DISTINCT) {
     return 'COUNT(DISTINCT ' + sqlOperationToString(operation.element, d) + ')';
   }
   if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.STRING_AGG) {
-    let sql = d.stringAgg(
+    const sql = d.stringAgg(
       sqlOperationToString(operation.element, d),
       d.stringLiteral(operation.separator ?? ''),
       operation.orderBy.map(s => ({ expression: sqlOperationToString(s.column, d), descending: s.direction === SortDirection.DESC, nullsFirst: s.nullsFirst })),
       operation.window !== undefined,
     );
-    if (operation.window !== undefined) sql += ' ' + windowSpecToString(operation.window, d);
-    return sql;
+    return sql + over(operation.window, d);
   }
   if (operation instanceof AggregateOperation
       && (operation.operator === AggregateOperator.PERCENTILE_CONT || operation.operator === AggregateOperator.PERCENTILE_DISC)) {
@@ -348,11 +355,7 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
   }
   if (operation instanceof AggregateOperation) {
     const fn = AGGREGATE_SQL_NAMES[operation.operator] ?? operation.operator;
-    let sql = fn + '(' + sqlOperationToString(operation.element, d) + ')';
-    if (operation.window !== undefined) {
-      sql += ' ' + windowSpecToString(operation.window, d);
-    }
-    return sql;
+    return fn + '(' + sqlOperationToString(operation.element, d) + ')' + over(operation.window, d);
   }
   if (operation instanceof ScalarFunctionOperation && operation.func === ScalarFunction.DAY_NAME) {
     // the name of the day is spelled out, as there is no standard function for it
@@ -368,9 +371,7 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
     const fn = SCALAR_SQL_NAMES[operation.func]!;
     const parts: string[] = [sqlOperationToString(operation.element, d)];
     if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
-    for (const arg of operation.extraArgs) {
-      parts.push(typeof arg === 'string' ? d.stringLiteral(arg) : String(arg));
-    }
+    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
     const sql = fn + '(' + parts.join(', ') + ')';
     return operation.cast ? 'CAST(' + sql + ' AS ' + operation.cast + ')' : sql;
   }
@@ -1099,31 +1100,41 @@ function reachesToMany(op: RelationalOperationElement): boolean {
 }
 
 /** The name a column of a result gets in a SELECT when it has not been given one with `alias()`. */
+/** The expressions a query can give a name of its own. */
+type Nameable = ArithmeticOperation | ConcatOperation | AggregateOperation | ScalarFunctionOperation | DateExtractOperation | DateTruncOperation
+  | DateArithmeticOperation | DateDiffOperation | WindowFunctionOperation;
+
+function isNameable(col: unknown): col is Nameable {
+  return col instanceof ArithmeticOperation || col instanceof ConcatOperation || col instanceof AggregateOperation
+    || col instanceof ScalarFunctionOperation || col instanceof DateExtractOperation || col instanceof DateTruncOperation
+    || col instanceof DateArithmeticOperation || col instanceof DateDiffOperation || col instanceof WindowFunctionOperation;
+}
+
 export function displayAlias(col: RelationalOperationElement | Attribute): string {
   if (col instanceof Alias) return col.name;
   if (col instanceof CountAllOperation) return 'Count';
   if (col instanceof ConstantOperation) return 'Constant';
   if (col instanceof Attribute) return col.displayName();
   if (col instanceof Column) return col.name;
+  if (isNameable(col) && col.displayName) return col.displayName;   // a name the query gave it
   const element = (col as { element?: unknown }).element;
   const ofColumn = () => findColumn(col as RelationalOperationElement).column.name;
   if (col instanceof WindowFunctionOperation) {
-    if (col.displayName) return col.displayName;
     if ([WindowFunction.ROW_NUMBER, WindowFunction.RANK, WindowFunction.DENSE_RANK].includes(col.func)) {
       return col.func.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     }
     return col.element ? col.func + ' ' + ofColumn() : col.func;
   }
   if (col instanceof AggregateOperation) {
-    return col.displayName ?? (element instanceof ColumnWithJoin ? col.operator + ' ' + ofColumn() : 'Expression');
+    return element instanceof ColumnWithJoin ? col.operator + ' ' + ofColumn() : 'Expression';
   }
-  if (col instanceof ScalarFunctionOperation) return col.displayName ?? col.func + ' ' + ofColumn();
-  if (col instanceof DateDiffOperation || col instanceof DateTruncOperation) return col.displayName ?? ofColumn();
+  if (col instanceof ScalarFunctionOperation) return col.func + ' ' + ofColumn();
+  if (col instanceof DateDiffOperation || col instanceof DateTruncOperation) return ofColumn();
   if (col instanceof DateExtractOperation || col instanceof DateArithmeticOperation) {
-    return col.displayName ?? (element instanceof ColumnWithJoin ? ofColumn() : 'Expression');
+    return element instanceof ColumnWithJoin ? ofColumn() : 'Expression';
   }
   if (col instanceof CaseOperation || col instanceof ConcatOperation || col instanceof ArithmeticOperation || col instanceof IntervalOperation) {
-    return col.displayName ?? 'Expression';
+    return 'Expression';
   }
   return 'Expression';
 }
