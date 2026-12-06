@@ -226,12 +226,8 @@ function constantValueString(op: ConstantOperation, d: SqlDialect): string {
   throw new Error('Unknown constant operation');
 }
 
-/**
- * A constant in the select list. A bare quoted literal would come back as text, so dates are typed, and a
- * bare 1.5 would come back as a DECIMAL, so a float is cast to DOUBLE.
- */
+/** A constant in the select list. A bare quoted literal would come back as text, so dates are typed. */
 function selectedConstantString(op: ConstantOperation, d: SqlDialect): string {
-  if (op instanceof FloatConstantOperation) return 'CAST(' + constantValueString(op, d) + ' AS ' + d.doubleType + ')';
   if (op instanceof DateTimeConstantOperation) return 'TIMESTAMP ' + constantValueString(op, d);
   if (op instanceof DateConstantOperation) return 'DATE ' + constantValueString(op, d);
   return constantValueString(op, d);
@@ -644,11 +640,8 @@ function buildJoinFilterFromProperties(
     let constant: ConstantOperation;
     if (typeof value === 'boolean') constant = new BooleanConstantOperation(value);
     else if (value instanceof Decimal) constant = new DecimalConstantOperation(value);
-    else if (typeof value === 'number') {
-      // 100 for a DOUBLE column is the float 100.0, which JavaScript cannot tell from the integer 100
-      const floating = /^(DOUBLE|FLOAT|REAL)/i.test(type);
-      constant = Number.isInteger(value) && !floating ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
-    }
+    else if (value instanceof ConstantOperation) constant = value;   // `float(100)`, which JavaScript cannot tell from the integer 100
+    else if (typeof value === 'number') constant = Number.isInteger(value) ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
     else if (value instanceof Date) constant = type.toUpperCase() === 'DATE' ? new DateConstantOperation(value) : new DateTimeConstantOperation(value);
     else constant = new StringConstantOperation(String(value));
     ops.push(new ComparisonOperation(col, ComparisonOperator.EQUAL, constant));

@@ -11,7 +11,7 @@ import { registerDuckDb } from './duckdb-runner';
 import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
-import { constant } from '../src/datafinder';
+import { constant, float } from '../src/datafinder';
 import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
 import { intervalString, toSql } from '../src/datafinder/sql-generator';
 import { DateAttribute, DateTimeAttribute, DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
@@ -89,10 +89,12 @@ describe('null order', () => {
 });
 
 describe('what differs', () => {
-  it('a selected float is cast to the dialect\'s double, so it comes back as a number', () => {
-    expect(sql('postgres', constant(1.5))).toContain('CAST(1.5 AS DOUBLE PRECISION)');
-    expect(sql('duckdb', constant(1.5))).toContain('CAST(1.5 AS DOUBLE)');
-    expect(sql('databricks', constant(1.5))).toContain('CAST(1.5 AS DOUBLE)');
+  it('a selected float is written as it is, and float() keeps a whole number a float', () => {
+    for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
+      expect(sql(dialect, constant(1.5)), dialect).toContain('SELECT 1.5 AS');
+      expect(sql(dialect, float(5)), dialect).toContain('SELECT 5.0 AS');
+      expect(sql(dialect, constant(5)), dialect).toContain('SELECT 5 AS');
+    }
   });
 
   it('the values of a percentile are ordered as Postgres has them in Databricks, where a missing value is the smallest', () => {
