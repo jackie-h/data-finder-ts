@@ -4,9 +4,6 @@
  * Python's SQL fails until it is taken off this list. Each is a change of the generator, and takes its specs off when it is made.
  */
 export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
-  'step-expression-inlined': [
-    "tpch_bih_partsupp > R4",
-  ],
   'step-filter-in-subquery': [
     "tpch_bih_partsupp > Q20",
   ],
