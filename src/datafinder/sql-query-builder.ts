@@ -16,14 +16,6 @@ export class TableAliasColumn extends RelationalOperationElement {
   constructor(readonly column: Column, readonly tableAlias: TableAlias) { super(); }
 }
 
-/**
- * A condition or CASE already written as SQL, to be selected as a column. It is rendered while the query is being
- * built, where its columns can be resolved to table aliases, not when the text of the select is put together.
- */
-export class RenderedSql extends RelationalOperationElement {
-  constructor(readonly sql: string) { super(); }
-}
-
 export function isCondition(op: unknown): boolean {
   return op instanceof ComparisonOperation || op instanceof LogicalOperation || op instanceof IsNullOperation
     || op instanceof IsNotNullOperation || op instanceof InOperation || op instanceof NotInOperation
@@ -534,7 +526,7 @@ export const isAggregateOfAggregate = (op: unknown): op is AggregateOperation =>
 export const isTreeNode = (op: unknown): op is RelationalOperationElement | SortOperation | WindowSpecification =>
   (op instanceof RelationalOperationElement
     && !(op instanceof Column || op instanceof Relation || op instanceof Attribute || op instanceof ColumnWithJoin
-      || op instanceof TableAliasColumn || op instanceof RenderedSql))
+      || op instanceof TableAliasColumn))
   || op instanceof SortOperation || op instanceof WindowSpecification;
 
 /** Whether `op` is a part an expression can be made of: an expression (a column too), a sort, or a window. */
@@ -739,6 +731,11 @@ export function columnName(element: RelationalOperationElement | Attribute): str
 /** The database type of what a result column holds, so a query over the result can compare it as that type. */
 export function columnType(element: RelationalOperationElement | Attribute): string {
   if (element instanceof Alias) return columnType(element.element);
+  if ((element as unknown) instanceof QuerySpecification) { // a query that is a value has one column, and is of its type
+    const query = element as unknown as QuerySpecification;
+    if (query.columns.length !== 1) throw new Error('A query is a value when it has one column');
+    return columnType(query.columns[0]);
+  }
   if (element instanceof Attribute) return element.column().type;
   if (element instanceof ColumnWithJoin) return element.column.type;
   if (element instanceof TableAliasColumn) return element.column.type; // a column of a query being written: the type of the column it is
