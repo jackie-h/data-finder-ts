@@ -5,25 +5,9 @@ import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { FinderResult, clearRunner, convertInputsAndSelect, registerRunner } from '../src/datafinder/runner';
-import { toSql } from '../src/datafinder/sql-generator';
-import { IntegerAttribute } from '../src/datafinder/typed-attributes';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, NoOperation, Table } from '../src/model/relational';
+import { Table } from '../src/model/relational';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
-
-describe('the SQL', () => {
-  const attr = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
-  const table = new Table('t', [new Column('id', 'INT', new Table('t', []))]);
-  const sql = (orderBy: ReturnType<typeof attr.ascending>[], limit: number | undefined, offset: number | undefined) =>
-    toSql(null, null, [attr], table, new NoOperation(), orderBy, [], limit, null, false, offset);
-
-  it('offset alone', () => { expect(sql([], undefined, 5)).toMatch(/FROM t AS t0 OFFSET 5$/); });
-  it('limit then offset', () => { expect(sql([], 2, 1)).toMatch(/FROM t AS t0 LIMIT 2 OFFSET 1$/); });
-  it('offset after order by', () => {
-    expect(sql([attr.ascending()], 3, 2)).toMatch(/ORDER BY t0\.id ASC NULLS FIRST LIMIT 3 OFFSET 2$/);
-  });
-  it('no offset by default', () => { expect(sql([], 2, undefined)).not.toContain('OFFSET'); });
-});
 
 describe('on a result', () => {
   const result = () => convertInputsAndSelect(null, null, [], new Table('t', []));

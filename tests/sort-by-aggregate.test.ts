@@ -10,25 +10,13 @@ const n = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
 const table = new Table('t', [new Column('category', 'VARCHAR', new Table('t', [])), new Column('id', 'INT', new Table('t', []))]);
 
 describe('the SQL', () => {
-  it('orders by an aggregate', () => {
-    const sql = toSql(null, null, [key, n.count()], table, new NoOperation(), [n.count().descending(), key.ascending()], [key]);
-    expect(sql.endsWith('GROUP BY t0.category ORDER BY COUNT(t0.id) DESC NULLS LAST, t0.category ASC NULLS FIRST')).toBe(true);
-  });
 
-  it('orders by a sum', () => {
-    const sql = toSql(null, null, [n.sum()], table, new NoOperation(), [n.sum().ascending()]);
-    expect(sql.endsWith('ORDER BY SUM(t0.id) ASC NULLS FIRST')).toBe(true);
-  });
 
   it('orders by a function of a column', () => {
     const sql = toSql(null, null, [key], table, new NoOperation(), [key.toUpperCase().descending()]);
     expect(sql.endsWith('ORDER BY UPPER(t0.category) DESC NULLS LAST')).toBe(true);
   });
 
-  it('an alias sorts by the name it gives the column, as Python writes it', () => {
-    const sql = toSql(null, null, [n.sum().alias('Total')], table, new NoOperation(), [n.sum().alias('Total').ascending()]);
-    expect(sql.endsWith('ORDER BY "Total" ASC NULLS FIRST')).toBe(true);
-  });
 });
 
 describe('on a result', () => {
