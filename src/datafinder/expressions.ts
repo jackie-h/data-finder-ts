@@ -27,6 +27,15 @@ import './date-functions';
  * A whole-number literal is an integer and a fractional one a float, as `1` and `1.0` are the same number in JavaScript.
  * A `DateOnly` is a date, any other `Date` a timestamp and an `Interval` a length of time. It is named "Constant" unless `alias` gives it a name.
  */
+/**
+ * A number that is a float, which a whole-number literal cannot say in JavaScript: `float(5)` is written `5.0`, where `5` is the integer 5,
+ * as Python's `5.0` and `5` are: `f.price().times(float(2))`, `f.price().gt(float(250))`.
+ */
+export function float(value: number): FloatConstantOperation {
+  if (!Number.isFinite(value)) throw new TypeError('A float is a finite number');
+  return new FloatConstantOperation(value);
+}
+
 export function constant<N extends number>(value: N): number extends N
   ? IntegerConstantOperation | FloatConstantOperation
   : `${N}` extends `${bigint}` ? IntegerConstantOperation : FloatConstantOperation;

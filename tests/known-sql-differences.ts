@@ -10,25 +10,11 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'decimal-constants': [
   ],
   'float-constant-cast': [
-    "companies_constant > float_constant_functions",
-    "companies_constant > float_constant_trigonometry",
-    "company > constant_number_and_boolean_columns",
   ],
   'not-parenthesised': [
     "company > string_is_not_in",
   ],
   'float-constant-text': [
-    "tpch_bih_customer > K6_app",
-    "company > sum_of_a_conditional_per_group",
-    "trade_group_by > chain_aggregate_the_whole_relation",
-    "trade_group_by > chain_extend_an_expression_and_select",
-    "tpch_bih_customer > K6_sys",
-    "tpch_bih_customer > Q22",
-    "tpch_bih_lineitem > Q14",
-    "tpch_bih_lineitem > Q17",
-    "tpch_bih_lineitem > Q18",
-    "tpch_bih_lineitem > Q6",
-    "tpch_bih_order > R5",
     "tpch_bih_partsupp > R4",
   ],
   'join-condition-order': [

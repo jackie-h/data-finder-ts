@@ -503,7 +503,7 @@ def embedded_classes(rcm: _ClassView) -> list[EmbeddedClass]:
 
 
 _FILTER_TS_TYPES = {
-    'String': 'string', 'Integer': 'number', 'Float': 'number', 'Double': 'number', 'Decimal': "number | import('@model/relational').Decimal",
+    'String': 'string', 'Integer': 'number', 'Float': "number | import('@model/relational').FloatConstantOperation", 'Double': "number | import('@model/relational').FloatConstantOperation", 'Decimal': "number | import('@model/relational').Decimal",
     'Boolean': 'boolean', 'Date': 'Date', 'DateTime': 'Date',
 }
 
