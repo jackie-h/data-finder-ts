@@ -3,7 +3,7 @@
  * double, and the first day of a period is a date, whatever the type of what it was taken from.
  */
 import { describe, it, expect } from 'vitest';
-import { columnType } from '../src/datafinder/sql-generator';
+import { columnType } from '../src/datafinder/sql-query-builder';
 import { DateTimeAttribute, DoubleAttribute } from '../src/datafinder/typed-attributes';
 import { Table } from '../src/model/relational';
 

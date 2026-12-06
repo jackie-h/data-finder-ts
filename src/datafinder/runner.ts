@@ -1,8 +1,6 @@
 import { Attribute, Comparand } from './attribute';
-import {
-  ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct,
-  querySqlToString, relationNumber, sortedBy, stage, taken, viewSqlToString, withClauses,
-} from './sql-generator';
+import { querySqlToString, viewSqlToString } from './sql-generator';
+import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, taken, withClauses } from './sql-query-builder';
 import { BooleanAttribute, typedAttribute } from './typed-attributes';
 import { View, ViewDefinitionError } from '../model/view';
 import { AsOf, MilestonedTable, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
