@@ -1973,12 +1973,14 @@ class SQLQueryGenerator {
       const value = sqlOperationToString(this._rewriteOperation(aggregate), this._dialect);
       const first = this._tableAliasForTable(top.join.target, this._correlated.get(top));
       const conditions = [this.buildFilter(this._sided(top.join.operation, top))];
+      if (top.join.filter !== undefined) conditions.push(this.buildFilter(top.join.filter));   // what the step was filtered by
       const topFilter = this._joinFilters.get(top);
       if (topFilter !== undefined) conditions.push(this.buildFilter(topFilter));
       let joins = '';
       for (const node of ordered.slice(1)) {
         const target = this._tableAliasForTable(node.join.target, this._correlated.get(node));
         const on = [this.buildFilter(this._sided(node.join.operation, node))];
+        if (node.join.filter !== undefined) on.push(this.buildFilter(node.join.filter));
         const filter = this._joinFilters.get(node);
         if (filter !== undefined) on.push(this.buildFilter(filter));
         joins += ` ${JOIN_WORDS[node.join.kind]} JOIN ${this._relationSql(target)} AS ${target.name} ON (${on.join(' AND ')})`;

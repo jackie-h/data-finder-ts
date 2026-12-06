@@ -59,7 +59,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
     "orgchart > division_of_an_integer_is_a_double",
   ],
   'step-filter-in-subquery': [
-    "tpch_bih_partsupp > Q20",
   ],
 };
 
