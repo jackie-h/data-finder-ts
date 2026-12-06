@@ -29,7 +29,7 @@ class SQLQueryGenerator {
   }
 
   private _select: Alias[] = [];
-  private _from: Set<TableAlias> = new Set();
+  private _from: TableAlias[] = [];
   private _join: JoinOperation[] = [];
   private _groupByParts: string[] = [];
   private _having = '';
@@ -59,7 +59,7 @@ class SQLQueryGenerator {
     this._joinFilters = query.joinFilters;
     this._subSelects = query.subSelects;
     if (this._rootTable !== undefined) {
-      this._from.add(this._tableAliasForTable(this._rootTable));
+      this._addFrom(this._tableAliasForTable(this._rootTable));
     }
     // the query's own joins, always written: the relations are named in the order they are joined
     for (const join of query.joins) {
@@ -317,7 +317,7 @@ class SQLQueryGenerator {
         ta = this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(node));
       } else {
         ta = this._tableAliasForTable(column.ownerRelation);
-        this._from.add(ta);
+        this._addFrom(ta);
       }
       this._select.push(new Alias(new TableAliasColumn(column, ta), col.displayName()));
     } else if (col instanceof WindowFunctionOperation) {
@@ -344,7 +344,7 @@ class SQLQueryGenerator {
         ta = this._tableAliasForTable(colNested.column.ownerRelation, this._joinTargetKey(node));
       } else {
         ta = this._tableAliasForTable(colNested.column.ownerRelation);
-        this._from.add(ta);
+        this._addFrom(ta);
       }
       const alias = col.displayName ?? col.operator + ' ' + findColumn(col).column.name;
       const rewrittenAgg = new AggregateOperation(
@@ -362,7 +362,7 @@ class SQLQueryGenerator {
       this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? findColumn(col).column.name));
     } else if (col instanceof Column) {
       const ta = this._tableAliasForTable(col.ownerRelation);
-      this._from.add(ta);
+      this._addFrom(ta);
       this._select.push(new Alias(new TableAliasColumn(col, ta), col.name));
     } else if ((col instanceof DateExtractOperation || col instanceof DateArithmeticOperation) && !(col.element instanceof ColumnWithJoin)) {
       // a function of a constant or of an expression: rewritten as a whole
@@ -375,7 +375,7 @@ class SQLQueryGenerator {
         ta = this._tableAliasForTable(colNested.column.ownerRelation, this._joinTargetKey(node));
       } else {
         ta = this._tableAliasForTable(colNested.column.ownerRelation);
-        this._from.add(ta);
+        this._addFrom(ta);
       }
       const alias = (col as DateExtractOperation).displayName ?? findColumn(col as RelationalOperationElement).column.name;
       let aliasedOp: RelationalOperationElement;
@@ -400,7 +400,7 @@ class SQLQueryGenerator {
     } else if (col instanceof ConstantOperation) {
       this._select.push(new Alias(col, 'Constant'));
     } else if (col instanceof CountAllOperation) {
-      if (col.table !== '') this._from.add(this._tableAliasForTable(new Table(col.table, [])));
+      if (col.table !== '') this._addFrom(this._tableAliasForTable(new Table(col.table, [])));
       this._select.push(new Alias(col, 'Count'));
     }
   }
@@ -458,6 +458,11 @@ class SQLQueryGenerator {
     return [...split];
   }
 
+  /** The relation a query reads from, once, in the order they are first needed. */
+  private _addFrom(alias: TableAlias): void {
+    if (!this._from.includes(alias)) this._from.push(alias);
+  }
+
   private _addJoin(node: JoinTreeNodeOperation): void {
     const key = this._joinTargetKey(node);
     if (this._addedJoinIds.has(key)) return;
@@ -468,7 +473,7 @@ class SQLQueryGenerator {
     if (node.parent === undefined) {
       const source = join.columns().find(c => !join.isTarget(c));
       if (source === undefined) throw new Error(`Join '${join.name}' reads nothing of what it is joined from`);
-      this._from.add(this._tableAliasForTable(source.ownerRelation));
+      this._addFrom(this._tableAliasForTable(source.ownerRelation));
     }
     const targetAlias = this._tableAliasForTable(join.target, key);
     // a sub-select carries the step's filter itself, so it is not repeated in the ON clause
@@ -691,7 +696,7 @@ class SQLQueryGenerator {
 
   buildQueryString(): string {
     // a query written in FROM is numbered before the ones written in the joins after it
-    const from = Array.from(this._from).filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',');
+    const from = this._from.filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',');
     const joins = this._join.map(j => this._joinSql(j));
 
     return (this._distinct ? 'SELECT DISTINCT ' : 'SELECT ') + this._select.map(ca => sqlOperationToString(ca, this._dialect)).join(',') +
