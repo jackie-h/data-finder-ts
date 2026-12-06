@@ -230,7 +230,7 @@ export function sqlConditionToString(op: RelationalOperationElement, d: SqlDiale
 const operand = (node: unknown, d: SqlDialect): string => toSqlString(node, d, true);
 
 handle(NoOperation, () => '');
-handle(TableAliasColumn, node => node.tableAlias.name + '.' + node.column.name);
+handle(TableAliasColumn, (node, d) => node.tableAlias.name + '.' + d.columnName(node.column.name));
 
 handle(StringConstantOperation, (node, d) => d.stringLiteral(node.value));
 handle(DateConstantOperation, (node, d, asOperand) => (asOperand ? sqlFormatDate(node.value) : d.dateLiteral(sqlFormatDate(node.value))));
@@ -320,9 +320,10 @@ handle(AggregateOperation, (node, d) => {
     // ANSI's ordered-set aggregate: the fraction is the argument, and the values it is taken from are ordered in the group. A continuous
     // percentile interpolates, so it takes the values as floating point
     const values = node.operator === AggregateOperator.PERCENTILE_CONT ? cast(element, d.doubleType) : element;
-    return `${node.operator}(${node.fraction}) WITHIN GROUP (${orderBy([values + d.percentileOrdering(node.fromLargest)])})`;
+    return d.percentile(node.operator, String(node.fraction), values, node.fromLargest);
   }
-  return call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), element) + over(node.window, d);
+  const boolean = (node.operator === AggregateOperator.BOOL_AND || node.operator === AggregateOperator.BOOL_OR) && node.element instanceof ComparisonOperation;
+  return call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), boolean ? d.booleanArgument(element) : element) + over(node.window, d);
 });
 
 handle(ScalarFunctionOperation, (node, d) => {
@@ -345,7 +346,7 @@ handle(ScalarFunctionOperation, (node, d) => {
 
 handle(DateExtractOperation, (node, d) => {
   const element = toSqlString(node.element, d);
-  return node.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : extract(node.part, element);
+  return node.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : extract(d.extractPart(node.part), element);
 });
 handle(RecentDayOfWeekOperation, (node, d) => {
   const date = cast(toSqlString(node.element, d), 'DATE');

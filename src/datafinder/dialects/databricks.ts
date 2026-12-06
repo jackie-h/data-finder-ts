@@ -14,6 +14,10 @@ export const DATABRICKS: SqlDialect = {
   doubleType: 'DOUBLE',
   integerType: 'INT',
   currentTimestamp: 'CURRENT_TIMESTAMP()',
+  columnName: name => name,
+  extractPart: part => part,
+  percentile: (operator, fraction, values, fromLargest) => `${operator}(${fraction}) WITHIN GROUP (ORDER BY ${values}${fromLargest ? ' DESC NULLS FIRST' : ' ASC NULLS LAST'})`,
+  booleanArgument: comparison => comparison,
   notIn: (element, values) => `NOT ${element} IN ${values}`,
   listSeparator: ', ',
   // Spark puts a missing value first in an ascending order and last in a descending one, so that is said only where it is not the case
@@ -43,8 +47,6 @@ export const DATABRICKS: SqlDialect = {
   regexMatches: (expression, pattern) => `${expression} RLIKE ${pattern}`,
   // Spark orders a SELECT DISTINCT by the names it selects the columns under
   distinctOrderedByName: true,
-  // a missing value is the smallest in Spark, where Postgres has it the largest: sqlglot says where it goes, as Postgres has it
-  percentileOrdering: descending => (descending ? ' DESC NULLS FIRST' : ' ASC NULLS LAST'),
   // Spark 3.5 has no vector functions: a distance is computed over the arrays (a VECTOR(n) is an ARRAY<FLOAT>)
   vectorDistance(metric, column, vector) {
     const literal = `CAST(ARRAY(${vector.values.map(number).join(', ')}) AS ARRAY<FLOAT>)`;

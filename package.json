@@ -110,7 +110,6 @@
     "test:spark": "npm run generate:specs && scripts/spark-connect.sh start && SPARK_SPECS=1 vitest run tests/generated_specs/spark; status=$?; scripts/spark-connect.sh stop; exit $status"
   },
   "dependencies": {
-    "@polyglot-sql/sdk": "^0.14.4",
     "vite-tsconfig-paths": "^6.1.1"
   },
   "devDependencies": {

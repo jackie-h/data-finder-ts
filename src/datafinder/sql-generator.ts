@@ -2,16 +2,13 @@
 import { Attribute, Comparand } from './attribute';
 import { RelationalOperationElement, Operation, SortOperation, OrderedQuerySpecification, Relation } from '../model/relational';
 import { View } from '../model/view';
-import { DialectName, POSTGRES, SqlDialect, dialectOf } from './dialect';
+import { DialectName, SqlDialect, dialectOf } from './dialect';
 import { requiredJoinNodes, joinFiltersOf, buildQuerySpecification, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
 import { queryToString } from './sql-strings';
 import { planQuery } from './sql-planner';
 
 export function querySqlToString(query: OrderedQuerySpecification, dialect: DialectName | SqlDialect = 'postgres'): string {
-  const target = dialectOf(dialect);
-  // a dialect that translates is written as Postgres, and then translated
-  const sql = queryToString(planQuery(query), target.translate === undefined ? target : POSTGRES);
-  return target.translate === undefined ? sql : target.translate(sql);
+  return queryToString(planQuery(query), dialectOf(dialect));
 }
 
 export function toSql(

@@ -14,6 +14,10 @@ export const POSTGRES: SqlDialect = {
   doubleType: 'DOUBLE PRECISION',
   integerType: 'INTEGER',
   currentTimestamp: 'CURRENT_TIMESTAMP',
+  columnName: name => name,
+  extractPart: part => part,
+  percentile: (operator, fraction, values, fromLargest) => `${operator}(${fraction}) WITHIN GROUP (ORDER BY ${values}${fromLargest ? ' DESC' : ' ASC'})`,
+  booleanArgument: comparison => comparison,
   notIn: (element, values) => `${element} NOT IN ${values}`,
   listSeparator: ',',
   sortSuffix,
@@ -53,5 +57,4 @@ export const POSTGRES: SqlDialect = {
   stringAgg: (expression, separator, orderBy) =>
     `STRING_AGG(${expression}, ${separator}${orderBy.length > 0 ? ' ORDER BY ' + orderBy.map(keySql).join(', ') : ''})`,
   distinctOrderedByName: false,
-  percentileOrdering: descending => (descending ? ' DESC' : ' ASC'),
 };
