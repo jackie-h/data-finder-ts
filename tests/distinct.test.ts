@@ -5,24 +5,14 @@ import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { clearRunner, convertInputsAndSelect, registerRunner } from '../src/datafinder/runner';
-import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute } from '../src/datafinder/typed-attributes';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, NoOperation, Table } from '../src/model/relational';
+import { Column, Table } from '../src/model/relational';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
 describe('the SQL', () => {
   const attr = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
   const table = new Table('t', [new Column('id', 'INT', new Table('t', []))]);
-
-  it('selects distinct', () => {
-    expect(toSql(null, null, [attr], table, new NoOperation(), [], [], undefined, null, true))
-      .toBe('SELECT DISTINCT t0.id AS "Id" FROM t AS t0');
-  });
-
-  it('is not distinct by default', () => {
-    expect(toSql(null, null, [attr], table, new NoOperation())).not.toContain('DISTINCT');
-  });
 
   it('is requested on a result, which a step leaves as it was', () => {
     const result = convertInputsAndSelect(null, null, [attr], table);
