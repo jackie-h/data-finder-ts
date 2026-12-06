@@ -45,15 +45,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
     "tpch_bih_partsupp > R4",
   ],
   'join-condition-order': [
-    "joins_through_tables_employee > a_date_before_any_row_of_the_table_on_the_way_finds_no_country",
-    "joins_through_tables_employee > a_date_given_to_a_property_of_the_embedded_address_reaches_the_table_on_the_way",
-    "joins_through_tables_employee > a_date_given_to_the_property_reaches_the_table_on_the_way",
-    "joins_through_tables_employee > a_filter_on_a_property_mapped_through_another_table",
-    "joins_through_tables_employee > a_filter_on_a_property_of_the_embedded_address_that_reaches_another_table",
-    "joins_through_tables_employee > a_property_mapped_through_another_table",
-    "joins_through_tables_employee > a_property_of_an_embedded_address_that_reaches_another_table",
-    "joins_through_tables_employee > the_country_of_the_home_and_of_citizenship_are_read_through_the_same_tables_separately",
-    "joins_through_tables_employee > without_a_date_every_version_of_the_table_on_the_way_is_read",
   ],
   'integer-division': [
     "orgchart > division_of_an_integer_is_a_double",
