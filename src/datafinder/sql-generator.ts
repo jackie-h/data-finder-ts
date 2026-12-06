@@ -1869,9 +1869,7 @@ class SQLQueryGenerator {
       const column = this._inOperand(op.element);
       const sql = column + ' NOT IN (' + op.values.map(value => constantValueString(value, this._dialect)).join(', ') + ')';
       // NULL NOT IN (...) is not true in SQL, so a nullable column has to match its NULLs explicitly
-      if (op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable) {
-        return '(' + sql + ' OR ' + column + ' IS NULL)';
-      }
+      if (this._matchesNulls(op)) return sql + ' OR ' + column + ' IS NULL';
       return sql;
     }
     if (op instanceof NotOperation) return 'NOT (' + this.buildFilter(op.element) + ')';
@@ -1880,8 +1878,11 @@ class SQLQueryGenerator {
     if (op instanceof LogicalOperation) {
       let left = this.buildFilter(op.left);
       let right = this.buildFilter(op.right);
-      if (needsParentheses(op, op.left)) left = '(' + left + ')';
-      if (needsParentheses(op, op.right)) right = '(' + right + ')';
+      // a NOT IN that matches the NULLs is an OR, which an AND brackets
+      const anded = op.operator === LogicalOperator.AND;
+      const ored = (child: RelationalOperationElement): boolean => anded && child instanceof NotInOperation && this._matchesNulls(child);
+      if (needsParentheses(op, op.left) || ored(op.left)) left = '(' + left + ')';
+      if (needsParentheses(op, op.right) || ored(op.right)) right = '(' + right + ')';
       return left + LOGICAL_OPERATOR_STR[op.operator] + right;
     }
     if (op instanceof ComparisonOperation && op.operator === ComparisonOperator.MATCHES) {
@@ -2001,6 +2002,11 @@ class SQLQueryGenerator {
     const ta = new TableAlias(subSelect ?? (table instanceof TableAlias ? table.relation : table), 't' + this._tableAliasIncr++);
     this._tableAliasesByTable.set(cacheKey, ta);
     return ta;
+  }
+
+  /** Whether a NOT IN also matches the rows with no value: a nullable column, as NULL NOT IN (...) is not true in SQL. */
+  private _matchesNulls(op: NotInOperation): boolean {
+    return op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable;
   }
 
   /** What IN is of: a condition is bracketed, as a comparison and an AND are looser than IN. */

@@ -28,7 +28,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
     "company > constant_number_and_boolean_columns",
   ],
   'not-parenthesised': [
-    "company > string_is_not_in",
   ],
   'float-constant-text': [
     "tpch_bih_customer > K6_app",
