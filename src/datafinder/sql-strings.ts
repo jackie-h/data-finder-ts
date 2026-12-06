@@ -3,9 +3,9 @@
  * functions, and an expression written out.
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
-import { Table, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
+import { Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect, sortSuffix } from './dialect';
-import { WrittenRelation, TableAliasColumn, RenderedSql, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
+import { TableAliasColumn, RenderedSql, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
 
 export const JOIN_WORDS: Record<JoinKind, string> = {
   [JoinKind.INNER]: 'INNER', [JoinKind.LEFT]: 'LEFT OUTER', [JoinKind.RIGHT]: 'RIGHT OUTER', [JoinKind.FULL]: 'FULL OUTER',
@@ -366,19 +366,35 @@ export function needsParentheses(parent: LogicalOperation, child: RelationalOper
 
 // --- a query ------------------------------------------------------------------------------------------------------------------------
 
-/** What follows FROM or JOIN: the name of a table, or a relation already written (`WrittenRelation`). */
-export function relationString(alias: TableAlias): string {
+/** What follows FROM or JOIN: the name of a table, or the query (or the union of two queries) that the alias is of, in brackets. */
+export function relationString(alias: TableAlias, d: SqlDialect): string {
   const relation = alias.relation;
   if (relation instanceof Table) return relation.qualifiedName;
-  if (relation instanceof WrittenRelation) return relation.sql;
-  throw new TypeError('A relation is written once it is a table or has been written: ' + relation.constructor.name);
+  if (!(relation instanceof QueryExpression)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
+  return '(' + queryExpressionString(relation, d) + ')';
+}
+
+/** A query as SQL, or a union: its two sides. */
+function queryExpressionString(relation: QueryExpression, d: SqlDialect): string {
+  if (relation instanceof UnionOperation) return unionSideString(relation.left, d) + (relation.all ? ' UNION ALL ' : ' UNION ') + unionSideString(relation.right, d);
+  if (!(relation instanceof QuerySpecification)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
+  return queryToString(relation, d);
+}
+
+/**
+ * One side of a union: in brackets if it has an ORDER BY, a row limit or an offset, as SQL needs for them to belong to that side and not to
+ * the whole union.
+ */
+function unionSideString(side: QueryExpression, d: SqlDialect): string {
+  const sql = queryExpressionString(side, d);
+  return side instanceof OrderedQuerySpecification && (side.orderBy.length > 0 || side.limit !== undefined || side.offset) ? '(' + sql + ')' : sql;
 }
 
 /** `LEFT OUTER JOIN <relation> AS t1 ON (<condition> [AND <filter>])`, for a join whose target is an alias and whose condition is resolved. */
 export function joinString(join: JoinOperation, d: SqlDialect): string {
   if (!(join.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + join.target.constructor.name);
   const onFilter = join.filter !== undefined ? sqlConditionToString(join.filter, d) : '';
-  return ' ' + JOIN_WORDS[join.kind] + ' JOIN ' + relationString(join.target) + ' AS ' + join.target.name +
+  return ' ' + JOIN_WORDS[join.kind] + ' JOIN ' + relationString(join.target, d) + ' AS ' + join.target.name +
     ' ON (' + sqlConditionToString(join.operation, d) + (onFilter ? ' AND ' + onFilter : '') + ')';
 }
 
@@ -390,7 +406,7 @@ export function joinString(join: JoinOperation, d: SqlDialect): string {
 export function queryToString(query: QuerySpecification, d: SqlDialect): string {
   if (query.table !== undefined && !(query.table instanceof TableAlias)) throw new TypeError('A resolved query reads from an alias');
   let sql = (query.distinct ? 'SELECT DISTINCT ' : 'SELECT ') + query.columns.map(column => sqlOperationToString(column, d)).join(',');
-  sql += ' FROM ' + (query.table !== undefined ? relationString(query.table) + ' AS ' + query.table.name : '');
+  sql += ' FROM ' + (query.table !== undefined ? relationString(query.table, d) + ' AS ' + query.table.name : '');
   sql += query.joins.map(join => joinString(join, d)).join('');
   const where = sqlConditionToString(query.filter, d);
   if (where) sql += ' WHERE ' + where;

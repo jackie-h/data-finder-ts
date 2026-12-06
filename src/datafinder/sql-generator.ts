@@ -4,8 +4,8 @@ import { milestoningColumnsOf } from '../model/milestoning';
 import { View } from '../model/view';
 import { BooleanAttribute } from './typed-attributes';
 import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
-import { WrittenRelation, TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
-import { queryToString, JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
+import { TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
+import { queryToString, relationString, joinString, JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
 
 /** The key of the join that a node has for what the query reads outside its WHERE, where the node is joined twice. */
 class ProjectionJoin {
@@ -95,15 +95,30 @@ class SQLQueryGenerator {
     // (a relation joined on a condition is written in its JOIN, not listed in FROM because a column of it was read)
     const from = this._from.filter(ta => !this._queryJoinTargets.has(ta));
     if (from.length > 1) throw new Error('A query reads from one relation: ' + from.map(ta => ta.name).join(', '));
-    const table = from.length > 0 ? this._written(from[0]) : undefined;
-    const joins = this._join.map(j => new JoinOperation(j.name, this._written(j.target as TableAlias), j.operation, j.kind, j.filter));
+    const table = from.length > 0 ? this._plannedAlias(from[0]) : undefined;
+    const joins = this._join.map(j => new JoinOperation(j.name, this._plannedAlias(j.target as TableAlias), j.operation, j.kind, j.filter));
     this.query = new OrderedQuerySpecification(this._select, where, sorts, groupBy, ordered?.limit, table, new Map(), query.distinct, ordered?.offset,
       having, new Map(), joins);
   }
 
-  /** The alias of a relation as the query that reads it is written with it: a table as it is, any other relation written. */
-  private _written(alias: TableAlias): TableAlias {
-    return alias.relation instanceof Table ? alias : new TableAlias(new WrittenRelation(this._relationSql(alias)), alias.name);
+  /** The alias of a relation as the query that reads it is written with it: a table as it is, any other relation planned as a query of its own. */
+  private _plannedAlias(alias: TableAlias): TableAlias {
+    if (alias.relation instanceof Table) return alias;
+    if (!(alias.relation instanceof QueryExpression)) throw new TypeError('Cannot read ' + alias.relation.constructor.name + ' in a query');
+    return new TableAlias(this._planned(alias.relation), alias.name);
+  }
+
+  /** A query, or the union of two, resolved by a generator of its own that numbers its aliases after this one's. */
+  private _planned(relation: QueryExpression): QueryExpression {
+    if (relation instanceof UnionOperation) {
+      const left = this._planned(relation.left);
+      return new UnionOperation(left, this._planned(relation.right), relation.all);
+    }
+    if (!(relation instanceof QuerySpecification)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
+    const nested = new SQLQueryGenerator(this._dialect, this._tableAliasIncr);
+    nested.generate(relation);
+    this._tableAliasIncr = nested._tableAliasIncr;   // it names its own relations as it is planned, so read its count after
+    return nested.query!;
   }
 
   /**
@@ -539,7 +554,7 @@ class SQLQueryGenerator {
     }
     if (op instanceof RelationExistsOperation) {
       const inner = this._tableAliasForTable(op.relation);
-      return new RenderedSql('EXISTS (SELECT 1 FROM ' + this._relationSql(inner) + ' AS ' + inner.name + ' WHERE ' + this.buildFilter(op.condition) + ')');
+      return new RenderedSql('EXISTS (SELECT 1 FROM ' + relationString(this._plannedAlias(inner), this._dialect) + ' AS ' + inner.name + ' WHERE ' + this.buildFilter(op.condition) + ')');
     }
     if (op instanceof InOperation) return new InOperation(this._condition(op.element), op.values);
     if (op instanceof NotInOperation) {
@@ -630,7 +645,7 @@ class SQLQueryGenerator {
         const filter = filters.length === 0 ? undefined : filters.map(f => this._condition(f)).reduce((l, r) => new LogicalOperation(l, LogicalOperator.AND, r));
         joins.push(new JoinOperation(node.join.name, target, condition, node.join.kind, filter));
       }
-      return `(SELECT ${value} FROM ${this._relationSql(first)} AS ${first.name}${joins.map(j => this._joinSql(j)).join('')} WHERE ${conditions.join(' AND ')})`;
+      return `(SELECT ${value} FROM ${relationString(this._plannedAlias(first), this._dialect)} AS ${first.name}${joins.map(j => this._joinSql(j)).join('')} WHERE ${conditions.join(' AND ')})`;
     } finally {
       this._correlated = outer;
     }
@@ -655,42 +670,8 @@ class SQLQueryGenerator {
     return op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable;
   }
 
-  /** What follows FROM or JOIN: the table's name, or the query in parentheses, written by a generator of its own that numbers its aliases after this one's. */
-  private _relationSql(alias: TableAlias): string {
-    const relation = alias.relation;
-    if (relation instanceof Table) return relation.qualifiedName;
-    if (!(relation instanceof QueryExpression)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
-    return '(' + this._querySql(relation) + ')';
-  }
-
-  /** A query written by a generator of its own that numbers its aliases after this one's; a union is its two queries. */
-  private _querySql(relation: QueryExpression): string {
-    if (relation instanceof UnionOperation) {
-      return this._unionSideSql(relation.left) + (relation.all ? ' UNION ALL ' : ' UNION ') + this._unionSideSql(relation.right);
-    }
-    if (!(relation instanceof QuerySpecification)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
-    const nested = new SQLQueryGenerator(this._dialect, this._tableAliasIncr);
-    nested.generate(relation);
-    const sql = nested.buildQueryString(); // it names its own relations as it is written, so read its count after
-    this._tableAliasIncr = nested._tableAliasIncr;
-    return sql;
-  }
-
-  /**
-   * One side of a union: in brackets if it has an ORDER BY, a row limit or an offset, as SQL needs for them to belong to
-   * that side and not to the whole union.
-   */
-  private _unionSideSql(side: QueryExpression): string {
-    const sql = this._querySql(side);
-    return side instanceof OrderedQuerySpecification && (side.orderBy.length > 0 || side.limit !== undefined || side.offset)
-      ? '(' + sql + ')' : sql;
-  }
-
   private _joinSql(j: JoinOperation): string {
-    if (!(j.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + j.target.constructor.name);
-    const onFilter = j.filter !== undefined ? sqlConditionToString(j.filter, this._dialect) : '';
-    return ' ' + JOIN_WORDS[j.kind] + ' JOIN ' + this._relationSql(j.target) + ' AS ' + j.target.name +
-      ' ON (' + sqlConditionToString(j.operation, this._dialect) + (onFilter ? ' AND ' + onFilter : '') + ')';
+    return joinString(new JoinOperation(j.name, this._plannedAlias(j.target as TableAlias), j.operation, j.kind, j.filter), this._dialect);
   }
 
   buildQueryString(): string {
