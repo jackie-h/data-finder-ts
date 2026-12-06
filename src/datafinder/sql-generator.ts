@@ -87,7 +87,7 @@ import { View, ViewDefinitionError } from '../model/view';
 import { BooleanAttribute, DateAttribute, DateTimeAttribute } from './typed-attributes';
 import { StringFunctionOperation } from './scalar-functions';
 import { toSnakeCase } from './naming';
-import { DialectName, SqlDialect, dialectOf, sortSuffix } from './dialect';
+import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
 
 class TableAliasColumn extends RelationalOperationElement {
   constructor(readonly column: Column, readonly tableAlias: TableAlias) { super(); }
@@ -2088,9 +2088,12 @@ class SQLQueryGenerator {
 }
 
 export function querySqlToString(query: OrderedQuerySpecification, dialect: DialectName | SqlDialect = 'postgres'): string {
-  const qg = new SQLQueryGenerator(dialectOf(dialect));
+  const target = dialectOf(dialect);
+  // a dialect that translates is written as Postgres, and then translated
+  const qg = new SQLQueryGenerator(target.translate === undefined ? target : POSTGRES);
   qg.generate(query);
-  return qg.buildQueryString();
+  const sql = qg.buildQueryString();
+  return target.translate === undefined ? sql : target.translate(sql);
 }
 
 export function toSql(

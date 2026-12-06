@@ -30,7 +30,7 @@ describe('the SQL', () => {
 
   it('is typed against a timestamp constant in a select list', () => {
     const sql = f.findAll(null, AT, [f.validTo().minus(new Date('2021-01-01T00:00:00Z')).max().alias('longest')]).toSql('duckdb');
-    expect(sql).toContain("MAX(t0.out_z - TIMESTAMP '2021-01-01 00:00:00') AS \"longest\"");
+    expect(sql).toContain("MAX(t0.out_z - CAST('2021-01-01 00:00:00' AS TIMESTAMP)) AS \"longest\"");
   });
 
   it('is a constant, and a branch of when()', () => {
