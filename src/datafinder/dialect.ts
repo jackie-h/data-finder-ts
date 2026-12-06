@@ -1,7 +1,7 @@
 /**
  * The SQL a query is written in. The generator writes Postgres by default; a dialect says where another database
- * differs, so the same query can be sent to DuckDB or Databricks: by translating the Postgres (`translate`, DuckDB), or by the hooks below, which
- * the generator calls as it writes (Databricks).
+ * differs, so the same query can be sent to DuckDB or Databricks, through the hooks below, which the
+ * generator calls as it writes.
  *
  * Only what differs is here. Everything the databases share (joins, CASE, window functions, COUNT(DISTINCT), LIKE ...
  * ESCAPE, `||`, typed date literals, `INTERVAL '7' DAY`, ...) is written once by the generator.
@@ -19,12 +19,6 @@ export interface StringAggKey {
 
 export interface SqlDialect {
   readonly name: DialectName;
-
-  /**
-   * A dialect that is Postgres written again: the generator writes Postgres and this gives the SQL of the database, as Python's
-   * `sql_for_dialect` does with sqlglot. A dialect without it is written by the generator itself, through the hooks below.
-   */
-  translate?(postgresSql: string): string;
 
   /** A name as an identifier, used for the names of the result's columns. */
   quoteIdentifier(name: string): string;
@@ -51,8 +45,20 @@ export interface SqlDialect {
   /** The name of a function or an aggregate where the database spells it other than Postgres does. */
   functionName(name: string): string;
 
+  /** A column name as it is written after its table alias: quoted where the database reserves the word. */
+  columnName(name: string): string;
+
+  /** A percentile of `values` (the SQL of the values, already a double for a continuous one) at `fraction`, from the largest or not. */
+  percentile(operator: 'PERCENTILE_CONT' | 'PERCENTILE_DISC', fraction: string, values: string, fromLargest: boolean): string;
+
+  /** The argument of `BOOL_AND` or `BOOL_OR` when it is a comparison, for the databases that need it to be cast to a boolean. */
+  booleanArgument(comparison: string): string;
+
   /** The current time. */
   readonly currentTimestamp: string;
+
+  /** The name of the part of a date that `EXTRACT` reads (`DOY`), where the database spells it otherwise. */
+  extractPart(part: string): string;
 
   /** `element` is not in the list `values` (SQL, in brackets). */
   notIn(element: string, values: string): string;
@@ -86,12 +92,6 @@ export interface SqlDialect {
 
   /** Whether a `SELECT DISTINCT` is ordered by the names of the columns it selects, as Databricks needs once the columns are aliased. */
   readonly distinctOrderedByName: boolean;
-
-  /**
-   * How the values of a percentile are ordered, ` ASC` or ` DESC` with where a missing value goes if the database does not have the
-   * default of Postgres, where it is the largest: last in ascending order and first in descending.
-   */
-  percentileOrdering(descending: boolean): string;
 }
 
 import { POSTGRES } from './dialects/postgres';

@@ -604,6 +604,7 @@ afterAll(async () => {{
 def main() -> None:
     folder = str(specs_dir())
     sql_dir('duckdb')   # the tests read the SQL of each spec from it: fetched here, once, and not by each worker of the test run
+    sql_dir('spark')    # and the SQL of Spark, which the Spark specs and the DuckDB specs compare ours with
     os.makedirs(os.path.join(OUT_DIR, 'cases'), exist_ok=True)
     os.makedirs(os.path.join(OUT_DIR, 'spark'), exist_ok=True)
     suites = sorted(s for s in os.listdir(folder) if os.path.isfile(os.path.join(folder, s, 'suite.json')))
