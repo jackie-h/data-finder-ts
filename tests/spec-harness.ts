@@ -11,7 +11,6 @@ import { DuckDBConnection } from '@duckdb/node-api';
 import type { FinderResult, ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
-import { isKnownSqlDifference } from './known-sql-differences';
 
 let _specsDir: string | undefined;
 
@@ -141,12 +140,7 @@ export async function runExpectation(
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
     // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
     const sql = result.toSql('duckdb').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
-    if (expected.sql !== undefined) {
-      const same = sql === expected.sql.trim();
-      const name = expect.getState().currentTestName;
-      if (!same && !isKnownSqlDifference(name)) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
-      if (same && isKnownSqlDifference(name)) throw new Error(`The SQL is now the expected one: take '${name}' off KNOWN_SQL_DIFFERENCES`);
-    }
+    if (expected.sql !== undefined && sql !== expected.sql.trim()) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
     if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }
