@@ -13,7 +13,8 @@ import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
 import { constant, float } from '../src/datafinder';
 import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
-import { intervalString, toSql } from '../src/datafinder/sql-generator';
+import { toSql } from '../src/datafinder/sql-generator';
+import { intervalString } from '../src/datafinder/sql-strings';
 import { DateAttribute, DateTimeAttribute, DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { Column, DatePart, NoOperation, SortOperation, Table } from '../src/model/relational';
 
