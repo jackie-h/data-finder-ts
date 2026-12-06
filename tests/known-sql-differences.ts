@@ -56,7 +56,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
     "joins_through_tables_employee > without_a_date_every_version_of_the_table_on_the_way_is_read",
   ],
   'integer-division': [
-    "orgchart > division_of_an_integer_is_a_double",
   ],
   'step-filter-in-subquery': [
     "tpch_bih_partsupp > Q20",

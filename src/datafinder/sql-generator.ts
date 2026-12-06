@@ -235,6 +235,12 @@ function selectedConstantString(op: ConstantOperation, d: SqlDialect): string {
   return constantValueString(op, d);
 }
 
+/** The arithmetic that is `copy` of `of`, as it says its operands are integers. */
+function withIntegerOperands(copy: ArithmeticOperation, of: ArithmeticOperation): ArithmeticOperation {
+  copy.integerOperands = of.integerOperands;
+  return copy;
+}
+
 function windowSpecToString(window: WindowSpecification, d: SqlDialect): string {
   const parts: string[] = [];
   if (window.partitionBy.length > 0) {
@@ -406,6 +412,8 @@ function sqlOperationToString(operation: RelationalOperationElement, d: SqlDiale
     let right = operandString(operation.right, d);
     if (arithmeticNeedsParentheses(operation, operation.left, false)) left = '(' + left + ')';
     if (arithmeticNeedsParentheses(operation, operation.right, true)) right = '(' + right + ')';
+    // a division is a double, but Postgres divides an integer by an integer as integers: 1 / 2 is 0
+    if (operation.operator === ArithmeticOperator.DIVIDE && operation.integerOperands) left = 'CAST(' + left + ' AS ' + d.doubleType + ')';
     return left + ' ' + operation.operator + ' ' + right;
   }
   if (operation instanceof Alias) {
@@ -1594,7 +1602,7 @@ class SQLQueryGenerator {
       return new IntervalOperation(this._rewriteOperation(op.left), this._rewriteOperation(op.right), op.displayName);
     }
     if (op instanceof ArithmeticOperation) {
-      return new ArithmeticOperation(this._rewriteOperation(op.left), op.operator, this._rewriteOperation(op.right), op.displayName);
+      return withIntegerOperands(new ArithmeticOperation(this._rewriteOperation(op.left), op.operator, this._rewriteOperation(op.right), op.displayName), op);
     }
     if (op instanceof WindowFunctionOperation) {
       const el = op.element ? this._rewriteOperation(op.element) : null;
@@ -1942,7 +1950,7 @@ class SQLQueryGenerator {
       return op;
     }
     if (op instanceof ArithmeticOperation) {
-      return new ArithmeticOperation(this._correlateAggregates(op.left), op.operator, this._correlateAggregates(op.right), op.displayName);
+      return withIntegerOperands(new ArithmeticOperation(this._correlateAggregates(op.left), op.operator, this._correlateAggregates(op.right), op.displayName), op);
     }
     if (op instanceof ScalarFunctionOperation && op.element instanceof RelationalOperationElement) {
       return new ScalarFunctionOperation(this._correlateAggregates(op.element), op.func, op.displayName, op.secondArg, op.extraArgs, op.cast);
