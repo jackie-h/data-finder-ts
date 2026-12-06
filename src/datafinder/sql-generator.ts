@@ -112,8 +112,16 @@ class ProjectionJoin {
   constructor(readonly node: JoinTreeNodeOperation) {}
 }
 
-/** What a join's table alias is kept under: its node, or, for the second join of a node that is joined twice, that node's projection join. */
-type JoinKey = JoinTreeNodeOperation | ProjectionJoin;
+/** The key of the table that a to-many step has inside the subquery of an aggregate of it, apart from any join the query has of that step. */
+class CorrelatedStep {
+  constructor(readonly node: JoinTreeNodeOperation) {}
+}
+
+/**
+ * What a join's table alias is kept under: its node, or, for the second join of a node that is joined twice, that node's projection join, or,
+ * in the subquery of an aggregate of a to-many step, the step's own key there.
+ */
+type JoinKey = JoinTreeNodeOperation | ProjectionJoin | CorrelatedStep;
 
 function sqlFormatDatetime(value: Date): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -1328,6 +1336,7 @@ class SQLQueryGenerator {
   private _splitNodes = new Set<JoinTreeNodeOperation>();   // nodes joined once for the WHERE and once for everything else
   private _projectionKeys = new Map<JoinTreeNodeOperation, ProjectionJoin>();
   private _readingWhere = false;
+  private _correlated = new Map<JoinTreeNodeOperation, CorrelatedStep>();   // a step -> its key, while an aggregate of it is written as a subquery
   private _rootTable?: Relation;
   private _elidableNodes = new Set<JoinTreeNodeOperation>();
   private _joinFilters: ReadonlyMap<JoinTreeNodeOperation, Operation> = new Map();
@@ -1742,6 +1751,7 @@ class SQLQueryGenerator {
   private _joinTargetKey(node: JoinTreeNodeOperation): JoinKey;
   private _joinTargetKey(node: JoinTreeNodeOperation | undefined): JoinKey | undefined;
   private _joinTargetKey(node: JoinTreeNodeOperation | undefined): JoinKey | undefined {
+    if (node !== undefined && this._correlated.has(node)) return this._correlated.get(node);
     if (node !== undefined && this._splitNodes.has(node) && !this._readingWhere) {
       let key = this._projectionKeys.get(node);
       if (key === undefined) { key = new ProjectionJoin(node); this._projectionKeys.set(node, key); }
@@ -1891,6 +1901,8 @@ class SQLQueryGenerator {
         || op instanceof ConcatOperation || op instanceof DateTruncOperation || op instanceof DateExtractOperation || op instanceof DateArithmeticOperation
         || op instanceof DateDiffOperation || op instanceof AggregateOperation || op instanceof CountAllOperation || op instanceof CaseOperation) {
       // an expression compared in a filter, or a conditional that is the filter, needs its columns' joins, then is written as in a select list
+      // (an aggregate of a to-many step is a subquery: a WHERE cannot hold one, and a join would repeat the row)
+      if (this._readingWhere) op = this._correlateAggregates(op);
       const required = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, required);
       for (const node of required.values()) this._addJoin(node);
@@ -1913,6 +1925,65 @@ class SQLQueryGenerator {
       return ta.name + '.' + op.name;
     }
     throw new Error('Unknown operation in buildFilter: ' + op.constructor.name);
+  }
+
+  /**
+   * The expression with each aggregate of a to-many step written as the scalar subquery that is its value for the row: it is no join of the
+   * step, so the row is not repeated, and no WHERE holds an aggregate.
+   */
+  private _correlateAggregates(op: RelationalOperationElement): RelationalOperationElement {
+    if (op instanceof AggregateOperation && op.window === undefined) {
+      const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+      this._collectRequiredJoins(op, steps);
+      if ([...steps.values()].some(step => step.many)) return new RenderedSql(this._correlatedSubquery(op, [...steps.values()]));
+      return op;
+    }
+    if (op instanceof ArithmeticOperation) {
+      return new ArithmeticOperation(this._correlateAggregates(op.left), op.operator, this._correlateAggregates(op.right), op.displayName);
+    }
+    if (op instanceof ScalarFunctionOperation && op.element instanceof RelationalOperationElement) {
+      return new ScalarFunctionOperation(this._correlateAggregates(op.element), op.func, op.displayName, op.secondArg, op.extraArgs, op.cast);
+    }
+    return op;
+  }
+
+  /**
+   * `(SELECT <aggregate> FROM <the to-many step> WHERE <its join to the row> AND <its filter and dates>)`: the steps the aggregate reads
+   * below the first are joined in the subquery, each as it is joined in the query.
+   */
+  private _correlatedSubquery(aggregate: AggregateOperation, reached: JoinTreeNodeOperation[]): string {
+    const steps = new Set<JoinTreeNodeOperation>();
+    for (const reachedNode of reached) {
+      for (let node: JoinTreeNodeOperation | undefined = reachedNode; node !== undefined; node = node.parent) steps.add(node);
+    }
+    const tops = [...steps].filter(node => node.parent === undefined);
+    if (tops.length !== 1 || !tops[0].many) {
+      throw new Error('An aggregate in a filter has to read through a to-many step from the row being filtered: '
+        + 'the first step it follows is to-one, which a subquery of it cannot be correlated to');
+    }
+    const top = tops[0];
+    const depth = (node: JoinTreeNodeOperation): number => { let n = 0; for (let p = node.parent; p !== undefined; p = p.parent) n++; return n; };
+    const ordered = [...steps].sort((a, b) => depth(a) - depth(b));
+    const outer = this._correlated;
+    this._correlated = new Map([...outer, ...ordered.map(node => [node, new CorrelatedStep(node)] as const)]);
+    try {
+      const value = sqlOperationToString(this._rewriteOperation(aggregate), this._dialect);
+      const first = this._tableAliasForTable(top.join.target, this._correlated.get(top));
+      const conditions = [this.buildFilter(this._sided(top.join.operation, top))];
+      const topFilter = this._joinFilters.get(top);
+      if (topFilter !== undefined) conditions.push(this.buildFilter(topFilter));
+      let joins = '';
+      for (const node of ordered.slice(1)) {
+        const target = this._tableAliasForTable(node.join.target, this._correlated.get(node));
+        const on = [this.buildFilter(this._sided(node.join.operation, node))];
+        const filter = this._joinFilters.get(node);
+        if (filter !== undefined) on.push(this.buildFilter(filter));
+        joins += ` ${JOIN_WORDS[node.join.kind]} JOIN ${this._relationSql(target)} AS ${target.name} ON (${on.join(' AND ')})`;
+      }
+      return `(SELECT ${value} FROM ${this._relationSql(first)} AS ${first.name}${joins} WHERE ${conditions.join(' AND ')})`;
+    } finally {
+      this._correlated = outer;
+    }
   }
 
   /** The alias a relation is read under: one per join node, and one per table (by its qualified name) outside a join. */
