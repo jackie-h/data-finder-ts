@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ArithmeticOperation, BooleanConstantOperation, DateConstantOperation, DecimalAggregateOperation,
-  DoubleAggregateOperation, DoubleArithmeticOperation, DecimalArithmeticOperation, FloatConstantOperation,
+  DoubleAggregateOperation, DoubleArithmeticOperation, DecimalArithmeticOperation, DoubleConstantOperation,
   IntegerAggregateOperation, IntegerArithmeticOperation, IntegerConstantOperation, StringConstantOperation,
   DateOnly, Table,
 } from '../src/model/relational';
@@ -58,7 +58,7 @@ describe('typed arithmetic', () => {
 
   it('a constant has the comparisons, aggregates and arithmetic of its type', () => {
     expect(constant(1)).toBeInstanceOf(IntegerConstantOperation);
-    expect(constant(1.5)).toBeInstanceOf(FloatConstantOperation);
+    expect(constant(1.5)).toBeInstanceOf(DoubleConstantOperation);
     expect(constant('x')).toBeInstanceOf(StringConstantOperation);
     expect(constant(true)).toBeInstanceOf(BooleanConstantOperation);
     expect(constant(new DateOnly('2024-01-01'))).toBeInstanceOf(DateConstantOperation);

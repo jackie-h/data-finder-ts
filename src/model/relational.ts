@@ -198,7 +198,7 @@ export class IntegerConstantOperation extends NumericConstantOperation {
   aggregateKind(): AggregateConstructor<IntegerAggregateOperation> { return IntegerAggregateOperation; }
 }
 
-export class FloatConstantOperation extends NumericConstantOperation {
+export class DoubleConstantOperation extends NumericConstantOperation {
   constructor(readonly value: number) { super(); }
   numberKind(): 'double' { return 'double'; }
   aggregateKind(): AggregateConstructor<DoubleAggregateOperation> { return DoubleAggregateOperation; }
@@ -1226,7 +1226,7 @@ export function containsAggregate(op: unknown): boolean {
 export function valueOperand(value: unknown): ConstantOperation {
   if (typeof value === 'boolean') return new BooleanConstantOperation(value);
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return Number.isInteger(value) ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
+    return Number.isInteger(value) ? new IntegerConstantOperation(value) : new DoubleConstantOperation(value);
   }
   if (typeof value === 'string') return new StringConstantOperation(value);
   if (value instanceof Decimal) return new DecimalConstantOperation(value);
@@ -1730,8 +1730,8 @@ applyMixins(CountAllOperation, [Equatable, Orderable]);
 export interface IntegerConstantOperation extends Arithmetic<'integer'>, Equatable<number>, Orderable<number>, Aggregates<IntegerAggregateOperation> {}
 applyMixins(IntegerConstantOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
 
-export interface FloatConstantOperation extends Arithmetic<'double'>, Equatable<number>, Orderable<number>, Aggregates<DoubleAggregateOperation> {}
-applyMixins(FloatConstantOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
+export interface DoubleConstantOperation extends Arithmetic<'double'>, Equatable<number>, Orderable<number>, Aggregates<DoubleAggregateOperation> {}
+applyMixins(DoubleConstantOperation, [Arithmetic, Equatable, Orderable, Aggregates]);
 
 export interface DecimalConstantOperation extends Arithmetic<'decimal'>, Equatable<number>, Orderable<number>, Aggregates<DecimalAggregateOperation> {}
 applyMixins(DecimalConstantOperation, [Arithmetic, Equatable, Orderable, Aggregates]);

@@ -22,7 +22,7 @@ import {
   DateValue,
   StringConstantOperation,
   IntegerConstantOperation,
-  FloatConstantOperation,
+  DoubleConstantOperation,
   DecimalConstantOperation,
   Aggregates,
   AggregateConstructor,
@@ -330,19 +330,19 @@ applyMixins(BooleanFunctionOperation, [Equatable, Aggregates]);
 declare module '../model/relational' {
   interface StringConstantOperation extends StringFunctions {}
   interface IntegerConstantOperation extends NumericFunctions<IntegerFunctionOperation> {}
-  interface FloatConstantOperation extends NumericFunctions<DoubleFunctionOperation> {}
+  interface DoubleConstantOperation extends NumericFunctions<DoubleFunctionOperation> {}
   interface DecimalConstantOperation extends NumericFunctions<DecimalFunctionOperation> {}
 }
 applyMixins(StringConstantOperation, [StringFunctions]);
 applyMixins(IntegerConstantOperation, [NumericFunctions]);
-applyMixins(FloatConstantOperation, [NumericFunctions]);
+applyMixins(DoubleConstantOperation, [NumericFunctions]);
 applyMixins(DecimalConstantOperation, [NumericFunctions]);
 
 IntegerConstantOperation.prototype.sameType = function (func, label, secondArg) {
   return new IntegerFunctionOperation(this, func, label, secondArg);
 };
 IntegerConstantOperation.prototype.isInteger = () => true;
-FloatConstantOperation.prototype.sameType = function (func, label, secondArg) {
+DoubleConstantOperation.prototype.sameType = function (func, label, secondArg) {
   return new DoubleFunctionOperation(this, func, label, secondArg);
 };
 DecimalConstantOperation.prototype.sameType = function (func, label, secondArg) {

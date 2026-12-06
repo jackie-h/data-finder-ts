@@ -2,7 +2,7 @@
  * The SQL string of a query, written from the class form of `sql-query-builder`: the spelling of operators, literals, dates, intervals and
  * functions, and an expression written out.
  */
-import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
+import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
 import { Operation, RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect, sortSuffix } from './dialect';
 import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
@@ -237,7 +237,7 @@ handle(DateConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'DATE '
 handle(DateTimeConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'TIMESTAMP ') + sqlFormatDatetime(node.value));
 handle(IntegerConstantOperation, node => String(node.value));
 // 200.0, so it stays a float
-handle(FloatConstantOperation, node => Number.isInteger(node.value) && Math.abs(node.value) < 1e21 ? node.value.toFixed(1) : String(node.value));
+handle(DoubleConstantOperation, node => Number.isInteger(node.value) && Math.abs(node.value) < 1e21 ? node.value.toFixed(1) : String(node.value));
 handle(BooleanConstantOperation, node => node.value ? 'TRUE' : 'FALSE');
 // a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
 handle(DecimalConstantOperation, node => node.decimal === undefined

@@ -2,7 +2,7 @@ import {
   Column, Table, TableAlias, Relation, NoOperation, JoinKind, JoinTreeNodeOperation, CountAllOperation,
   Operation, RelationalOperationElement,
   ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, IsNullOperation, IsNotNullOperation, NotOperation,
-  StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DecimalConstantOperation,
+  StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DecimalConstantOperation,
 } from '@model/relational';
 import {
   ProcessingTemporalColumns, SingleBusinessDateColumn, SingleProcessingDatetimeColumn,

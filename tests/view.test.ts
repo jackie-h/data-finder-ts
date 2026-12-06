@@ -19,7 +19,7 @@ import { buildAsOfJoinCondition, checkViewJoins, buildQuerySpecification } from 
 import {
   FinderResult, ViewDefinition, ViewResult, DEFAULT_TIMEOUT_MS, clearRunner, registerRunner, type QueryRunner,
 } from '../src/datafinder/runner';
-import { FloatAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { DuckDbRunner } from './duckdb-runner';
 
 const processing = (name: string) => new MilestonedTable(name, [], new ProcessingTemporalColumns(new Column('in_z', 'TIMESTAMP'), new Column('out_z', 'TIMESTAMP')));
@@ -180,7 +180,7 @@ describe('view joins', () => {
 describe('toView', () => {
   const OWNER_TRADES = new Table('vt.trades', []);
   const symbol = () => new StringAttribute('Symbol', 'sym', 'VARCHAR', OWNER_TRADES);
-  const price = () => new FloatAttribute('Price', 'price', 'DOUBLE', OWNER_TRADES);
+  const price = () => new DoubleAttribute('Price', 'price', 'DOUBLE', OWNER_TRADES);
   const accountName = (child: Table = processing('vt.account')) => {
     const join = JoinOperation.onKeys('Account', child, new Column('account_id', 'INT', OWNER_TRADES), new Column('id', 'INT', child), JoinKind.LEFT);
     return new StringAttribute('Account Name', 'name', 'VARCHAR', child, new JoinTreeNodeOperation(join));
@@ -373,7 +373,7 @@ describe('a view created in DuckDB', () => {
     return {
       trades,
       symbol: new StringAttribute('Symbol', 'sym', 'VARCHAR', trades),
-      price: new FloatAttribute('Price', 'price', 'DOUBLE', trades),
+      price: new DoubleAttribute('Price', 'price', 'DOUBLE', trades),
       accountName: new StringAttribute('Account Name', 'name', 'VARCHAR', account, accountNode),
       city: new StringAttribute('Branch City', 'city', 'VARCHAR', branch, branchNode),
     };

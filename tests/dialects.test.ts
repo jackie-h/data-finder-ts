@@ -11,7 +11,7 @@ import { registerDuckDb } from './duckdb-runner';
 import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
-import { constant, float } from '../src/datafinder';
+import { constant, double } from '../src/datafinder';
 import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
 import { toSql } from '../src/datafinder/sql-generator';
 import { intervalString } from '../src/datafinder/sql-strings';
@@ -90,10 +90,10 @@ describe('null order', () => {
 });
 
 describe('what differs', () => {
-  it('a selected float is written as it is, and float() keeps a whole number a float', () => {
+  it('a selected double is written as it is, and double() keeps a whole number a double', () => {
     for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
       expect(sql(dialect, constant(1.5)), dialect).toContain('SELECT 1.5 AS');
-      expect(sql(dialect, float(5)), dialect).toContain('SELECT 5.0 AS');
+      expect(sql(dialect, double(5)), dialect).toContain('SELECT 5.0 AS');
       expect(sql(dialect, constant(5)), dialect).toContain('SELECT 5 AS');
     }
   });
