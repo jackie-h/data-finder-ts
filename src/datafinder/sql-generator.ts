@@ -933,13 +933,16 @@ function aggregateKey(op: unknown): string {
 const isAggregateOfAggregate = (op: unknown): op is AggregateOperation =>
   op instanceof AggregateOperation && op.element instanceof AggregateOperation && op.window === undefined;
 
-/** Whether `op` is a node that a copy of the tree has to go into: an expression or a sort, and not a column, a relation or a value. */
-const isTreeNode = (op: unknown): op is RelationalOperationElement | SortOperation =>
+/**
+ * Whether `op` is a node that a copy of the tree has to go into: an expression, a sort or the window an expression is over (what it is
+ * partitioned and ordered by are expressions too), and not a column, a relation or a value.
+ */
+const isTreeNode = (op: unknown): op is RelationalOperationElement | SortOperation | WindowSpecification =>
   (op instanceof RelationalOperationElement && !(op instanceof Column || op instanceof Relation || op instanceof Attribute || op instanceof ColumnWithJoin))
-  || op instanceof SortOperation;
+  || op instanceof SortOperation || op instanceof WindowSpecification;
 
 /** A copy of `op` with `change` made to each part of it that is a node of the tree (a part that is a list, to each of its nodes). */
-function copyOf<T extends RelationalOperationElement | SortOperation>(op: T, change: (part: any) => any): T {
+function copyOf<T extends RelationalOperationElement | SortOperation | WindowSpecification>(op: T, change: (part: any) => any): T {
   const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
   for (const [name, value] of Object.entries(op)) {
     if (isTreeNode(value)) copied[name] = change(value);
