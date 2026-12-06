@@ -34,6 +34,13 @@ export function sqlDir(): string {
   return dir;
 }
 
+/** The `specs` folder of the SQL that data-finder sends to Spark (`data-finder-specs-sql-spark`): a `.sql` at the path of each spec. */
+export function sparkSqlDir(): string {
+  const dir = path.join(__dirname, '..', '.specs', 'sql', 'spark');
+  if (!existsSync(dir)) execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' });
+  return dir;
+}
+
 /** Path of a CSV file of rows in `data-finder-specs`. */
 export function examplePath(file: string): string {
   return path.join(specsDir(), 'data', file);
@@ -63,6 +70,8 @@ export interface Expectation {
   rows: unknown[][];
   /** The full SQL the finder writes (the `.sql` file of the spec in the DuckDB SQL package). */
   sql?: string;
+  /** The SQL Python sends to Spark (the `.sql` file of the spec in the Spark SQL package), which ours is compared with exactly. */
+  sparkSql?: string;
   /** Fragment that must appear in the generated SQL. */
   sqlContains?: string;
   /** Fragment that must not appear in the generated SQL. */
@@ -111,22 +120,12 @@ function normalize(value: unknown): unknown {
   return value;
 }
 
-/**
- * With `SPEC_SQL_DIR` set, each spec the harness runs adds the SQL of its query, in Postgres and in Databricks, to a file there, for
- * `npm run check:dialects:specs` to compare with what the Python project writes for Databricks.
- */
-function recordSql(result: FinderResult | ViewResult): void {
-  const dir = process.env.SPEC_SQL_DIR;
-  if (dir === undefined) return;
-  mkdirSync(dir, { recursive: true });
-  const label = expect.getState().currentTestName ?? 'a spec';
-  let line: Record<string, string>;
-  try {
-    line = { label, postgres: result.toSql('postgres'), databricks: result.toSql('databricks') };
-  } catch (error) {
-    line = { label, error: String(error) };
-  }
-  appendFileSync(path.join(dir, `${process.pid}.jsonl`), JSON.stringify(line) + '\n');
+/** The Databricks SQL we write is the SQL Python sends to Spark (the `.sql` of the spec in `data-finder-specs-sql-spark`), to the character. */
+function expectSparkSql(result: FinderResult | ViewResult, expected: Expectation): void {
+  if (expected.sparkSql === undefined) return;
+  // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
+  const sql = result.toSql('databricks').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+  if (sql !== expected.sparkSql.trim()) throw new Error(`Expected Spark SQL: ${expected.sparkSql}\nActual SQL:         ${sql}`);
 }
 
 /** Equivalent of TestExpectation.run: SQL fragments, then column names, then values. */
@@ -137,7 +136,7 @@ export async function runExpectation(
   backend: Backend = 'duckdb',
 ): Promise<void> {
   if (backend === 'duckdb') {
-    recordSql(result);
+    expectSparkSql(result, expected);   // needs no Spark, so the specs that the Spark run skips are checked too
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
     // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
     const sql = result.toSql('duckdb').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
@@ -150,6 +149,8 @@ export async function runExpectation(
     if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }
+
+  if (backend === 'spark') expectSparkSql(result, expected);
 
   const rows = await result.toRows();
   expect(runner.lastColumns).toEqual(expected.columns);

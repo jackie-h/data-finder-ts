@@ -1,5 +1,5 @@
 /** What the dialects share: helpers for the SQL they write. */
-import { DatePart, ScalarFunction, VectorValue } from '../../model/relational';
+import { DatePart, ScalarFunction, SortDirection, SortOperation, VectorValue } from '../../model/relational';
 import type { StringAggKey } from '../dialect';
 
 export const doubleQuoted = (name: string): string => '"' + name.replaceAll('"', '""') + '"';
@@ -19,3 +19,11 @@ export const number = (value: number): string => (Number.isInteger(value) && Mat
 
 /** A vector as pgvector has it: a list of numbers cast to `VECTOR(n)`. */
 export const pgvectorLiteral = (vector: VectorValue): string => `CAST(ARRAY[${vector.values.map(number).join(', ')}] AS VECTOR(${vector.length}))`;
+
+/**
+ * ` ASC` or ` DESC` and where a missing value goes, written every time. The SQL is Postgres, where a missing value is the largest, and each
+ * database has a default of its own, so the sort says it and the same rows come in the same order everywhere.
+ */
+export function sortSuffix(sort: SortOperation): string {
+  return (sort.direction === SortDirection.ASC ? ' ASC' : ' DESC') + (sort.nullsFirst ? ' NULLS FIRST' : ' NULLS LAST');
+}

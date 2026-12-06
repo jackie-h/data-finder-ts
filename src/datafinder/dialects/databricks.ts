@@ -1,5 +1,5 @@
 /** Databricks (Spark SQL): where Spark spells or does a thing other than Postgres. */
-import { DatePart, ScalarFunction } from '../../model/relational';
+import { DatePart, ScalarFunction, SortDirection } from '../../model/relational';
 import type { SqlDialect } from '../dialect';
 import { SECONDS_PER, keySql, number } from './shared';
 import { POSTGRES } from './postgres';
@@ -12,22 +12,35 @@ export const DATABRICKS: SqlDialect = {
   // 'it''s' as the two literals 'it' and 's' and joins them, losing the quote. A quote is escaped with a backslash.
   stringLiteral: value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'",
   doubleType: 'DOUBLE',
+  integerType: 'INT',
+  currentTimestamp: 'CURRENT_TIMESTAMP()',
+  notIn: (element, values) => `NOT ${element} IN ${values}`,
+  listSeparator: ', ',
+  // Spark puts a missing value first in an ascending order and last in a descending one, so that is said only where it is not the case
+  sortSuffix: sort => (sort.direction === SortDirection.ASC ? ' ASC' + (sort.nullsFirst ? '' : ' NULLS LAST') : ' DESC' + (sort.nullsFirst ? ' NULLS FIRST' : '')),
+  dateLiteral: quoted => `CAST(${quoted} AS DATE)`,
+  timestampLiteral: quoted => `CAST(${quoted} AS TIMESTAMP)`,
+  truncPart: part => part.toUpperCase(),
+  exists: select => `EXISTS(${select})`,
+  functionName: name => ({ CEILING: 'CEIL', VAR_SAMP: 'VARIANCE' } as Record<string, string>)[name] ?? name,
+  mod: (left, right) => `${left} % ${right}`,
   // Spark spells the ISO day of the week DOW_ISO
   isoDayOfWeek: expression => `EXTRACT(DOW_ISO FROM ${expression})`,
   // the Postgres forms, where Spark does what Postgres does not: the seconds between two timestamps are UNIX_SECONDS (a timestamp minus a
   // timestamp is an interval, which EXTRACT(EPOCH) cannot read)
   dateDiff(unit, from, to) {
-    if (unit === DatePart.YEAR || unit === DatePart.MONTH || unit === DatePart.DAY || unit === DatePart.WEEK) return POSTGRES.dateDiff(unit, from, to);
+    if (unit === DatePart.YEAR || unit === DatePart.MONTH || unit === DatePart.DAY) return POSTGRES.dateDiff(unit, from, to);
+    if (unit === DatePart.WEEK) return POSTGRES.dateDiff(unit, from, to).replaceAll("DATE_TRUNC('week'", "DATE_TRUNC('WEEK'");
     const seconds = SECONDS_PER[unit];
     if (seconds === undefined) {
       throw new Error(`A difference between dates is counted in years, months, weeks, days, hours, minutes or seconds, not ${unit}`);
     }
-    const part = unit.toLowerCase();
+    const part = unit.toUpperCase();
     const epoch = (time: string) => `UNIX_SECONDS(DATE_TRUNC('${part}', CAST(${time} AS TIMESTAMP)))`;
     return `CAST((${epoch(to)} - ${epoch(from)}) / ${seconds} AS BIGINT)`;
   },
   // REGEXP_LIKE searches anywhere in the text
-  regexMatches: (expression, pattern) => `REGEXP_LIKE(${expression}, ${pattern})`,
+  regexMatches: (expression, pattern) => `${expression} RLIKE ${pattern}`,
   // Spark orders a SELECT DISTINCT by the names it selects the columns under
   distinctOrderedByName: true,
   // a missing value is the smallest in Spark, where Postgres has it the largest: sqlglot says where it goes, as Postgres has it
@@ -57,7 +70,7 @@ export const DATABRICKS: SqlDialect = {
       return `NULLIF(CASE WHEN ${l} IS NULL AND ${r} IS NULL THEN 0 WHEN ${l} IS NULL THEN ${first} WHEN ${r} IS NULL THEN ${last} `
         + `WHEN ${l} < ${r} THEN ${before} WHEN ${l} > ${r} THEN ${after} ELSE 0 END, 0)`;
     });
-    return `ARRAY_JOIN(TRANSFORM(ARRAY_SORT(COLLECT_LIST(CASE WHEN ${expression} IS NOT NULL THEN STRUCT(${fields}) END), `
+    return `ARRAY_JOIN(TRANSFORM(ARRAY_SORT(COLLECT_LIST(CASE WHEN NOT ${expression} IS NULL THEN STRUCT(${fields}) END), `
       + `(l, r) -> COALESCE(${comparisons.join(', ')}, 0)), s -> s.v), ${separator})`;
   },
 };

@@ -32,6 +32,37 @@ export interface SqlDialect {
   /** A string as a literal that can never end early, whatever it holds. */
   stringLiteral(value: string): string;
 
+  /** What separates the columns of a SELECT: Postgres is written with a bare comma, and the databases translated from it with a comma and a space. */
+  readonly listSeparator: string;
+
+  /** ` ASC` or ` DESC` and where a missing value goes, for a database whose default can be left unsaid (`sortSuffix` says it every time). */
+  sortSuffix(sort: SortOperation): string;
+
+  /** A date and a timestamp as a typed literal, from the quoted text (`'2024-01-31'`). */
+  dateLiteral(quoted: string): string;
+  timestampLiteral(quoted: string): string;
+
+  /** The part of a date `DATE_TRUNC` cuts to, from its name in capitals (`MONTH`). */
+  truncPart(part: string): string;
+
+  /** `EXISTS` over a SELECT. */
+  exists(select: string): string;
+
+  /** The name of a function or an aggregate where the database spells it other than Postgres does. */
+  functionName(name: string): string;
+
+  /** The current time. */
+  readonly currentTimestamp: string;
+
+  /** `element` is not in the list `values` (SQL, in brackets). */
+  notIn(element: string, values: string): string;
+
+  /** The remainder of `left` divided by `right`. */
+  mod(left: string, right: string): string;
+
+  /** The type of a whole number that a day count is cast to. */
+  readonly integerType: string;
+
   /** The type a float constant is cast to, so it comes back as a double and not a decimal. */
   readonly doubleType: string;
 
@@ -63,19 +94,12 @@ export interface SqlDialect {
   percentileOrdering(descending: boolean): string;
 }
 
-/**
- * ` ASC` or ` DESC` and where a missing value goes, written every time. The SQL is Postgres, where a missing value is the largest, and each
- * database has a default of its own, so the sort says it and the same rows come in the same order everywhere.
- */
-export function sortSuffix(sort: SortOperation): string {
-  return (sort.direction === SortDirection.ASC ? ' ASC' : ' DESC') + (sort.nullsFirst ? ' NULLS FIRST' : ' NULLS LAST');
-}
-
 import { POSTGRES } from './dialects/postgres';
 import { DUCKDB } from './dialects/duckdb';
 import { DATABRICKS } from './dialects/databricks';
 
 export { POSTGRES, DUCKDB, DATABRICKS };
+export { sortSuffix } from './dialects/shared';
 
 const DIALECTS: Record<DialectName, SqlDialect> = { postgres: POSTGRES, duckdb: DUCKDB, databricks: DATABRICKS };
 
