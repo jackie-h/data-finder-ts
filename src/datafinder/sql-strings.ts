@@ -3,7 +3,7 @@
  * functions, and an expression written out.
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
-import { RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
+import { Operation, RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect, sortSuffix } from './dialect';
 import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
 
@@ -98,55 +98,10 @@ export const SCALAR_SQL_NAMES: Partial<Record<ScalarFunction, string>> = {
   [ScalarFunction.LOG]: 'LN',
 };
 
-export function constantValueString(op: ConstantOperation, d: SqlDialect): string {
-  if (op instanceof StringConstantOperation) return d.stringLiteral(op.value);
-  if (op instanceof DateConstantOperation) return sqlFormatDate(op.value);
-  if (op instanceof DateTimeConstantOperation) return sqlFormatDatetime(op.value);
-  if (op instanceof IntegerConstantOperation) return String(op.value);
-  if (op instanceof FloatConstantOperation) return Number.isInteger(op.value) && Math.abs(op.value) < 1e21 ? op.value.toFixed(1) : String(op.value); // 200.0, so it stays a float
-  if (op instanceof BooleanConstantOperation) return op.value ? 'TRUE' : 'FALSE';
-  // a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
-  if (op instanceof DecimalConstantOperation) return op.decimal === undefined ? String(op.value) : `CAST('${op.decimal.text}' AS DECIMAL(${op.decimal.precision}, ${op.decimal.scale}))`;
-  if (op instanceof IntervalConstantOperation) return "INTERVAL '" + op.value.totalSeconds() + "' SECOND";
-  if (op instanceof CurrentDateOperation) return 'CURRENT_DATE';
-  if (op instanceof CurrentTimestampOperation) return 'CURRENT_TIMESTAMP';
-  throw new Error('Unknown constant operation');
-}
-
-/** A constant in the select list. A bare quoted literal would come back as text, so dates are typed. */
-export function selectedConstantString(op: ConstantOperation, d: SqlDialect): string {
-  if (op instanceof DateTimeConstantOperation) return 'TIMESTAMP ' + constantValueString(op, d);
-  if (op instanceof DateConstantOperation) return 'DATE ' + constantValueString(op, d);
-  return constantValueString(op, d);
-}
-
 /** The arithmetic that is `copy` of `of`, as it says its operands are integers. */
 export function withIntegerOperands(copy: ArithmeticOperation, of: ArithmeticOperation): ArithmeticOperation {
   copy.integerOperands = of.integerOperands;
   return copy;
-}
-
-export function windowSpecToString(window: WindowSpecification, d: SqlDialect): string {
-  const parts: string[] = [];
-  if (window.partitionBy.length > 0) {
-    parts.push('PARTITION BY ' + window.partitionBy.map(p => sqlOperationToString(p, d)).join(', '));
-  }
-  if (window.orderBy.length > 0) {
-    parts.push('ORDER BY ' + window.orderBy.map(s =>
-      sqlOperationToString(s.column, d) + sortSuffix(s),
-    ).join(', '));
-  }
-  return 'OVER (' + parts.join(' ') + ')';
-}
-
-/** The OVER clause that follows a function, with a space before it; `fallback` when the function has no window. */
-export function over(window: WindowSpecification | undefined, d: SqlDialect, fallback = ''): string {
-  return window !== undefined ? ' ' + windowSpecToString(window, d) : fallback;
-}
-
-/** An extra argument of a function, written as a literal: a string quoted, a number as it is. */
-export function extraArgSql(arg: unknown, d: SqlDialect): string {
-  return typeof arg === 'string' ? d.stringLiteral(arg) : String(arg);
 }
 
 export const ARITHMETIC_PRECEDENCE: Record<ArithmeticOperator, number> = {
@@ -168,10 +123,6 @@ export function arithmeticNeedsParentheses(parent: ArithmeticOperation, child: R
     && (parent.operator === ArithmeticOperator.SUBTRACT || parent.operator === ArithmeticOperator.DIVIDE));
 }
 
-export function operandString(operation: RelationalOperationElement, d: SqlDialect): string {
-  return operation instanceof ConstantOperation ? constantValueString(operation, d) : sqlOperationToString(operation, d);
-}
-
 /**
  * `INTERVAL '5' DAY` in the units ANSI has (YEAR, MONTH, DAY, HOUR, MINUTE, SECOND): a week is 7 days and a microsecond a millionth of a
  * second.
@@ -181,184 +132,14 @@ export function intervalString(n: number, unit: DatePart): string {
   else if (unit === DatePart.MICROSECOND) {
     const sign = n < 0 ? '-' : '';
     const whole = Math.trunc(Math.abs(n) / 1_000_000);
-    return `INTERVAL '${sign}${whole}.${String(Math.abs(n) % 1_000_000).padStart(6, '0')}' SECOND`;
+    return intervalLiteral(`${sign}${whole}.${String(Math.abs(n) % 1_000_000).padStart(6, '0')}`, 'SECOND');
   } else if (unit === DatePart.QUARTER || unit === DatePart.ISODOW || unit === DatePart.DOY) {
     throw new Error(`A length of time is not counted in ${unit}`);
   }
-  return `INTERVAL '${n}' ${unit}`;
+  return intervalLiteral(String(n), unit);
 }
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-/** What IN is of: a condition is bracketed, as a comparison and an AND are looser than IN. */
-function inOperandString(element: RelationalOperationElement, d: SqlDialect): string {
-  const sql = sqlConditionToString(element, d);
-  return isCondition(element) && !(element instanceof InOperation || element instanceof NotInOperation) ? '(' + sql + ')' : sql;
-}
-
-/**
- * A condition written as SQL, where it is a filter: a WHERE, a HAVING, a join's ON, a CASE's WHEN or a selected condition. Each column in it is
- * a `TableAliasColumn`, as the generator resolves them, and a constant is written as it is in a comparison, not typed as in a select list.
- */
-export function sqlConditionToString(op: RelationalOperationElement, d: SqlDialect): string {
-  if (op instanceof NoOperation) return '';
-  if (op instanceof InOperation) {
-    return inOperandString(op.element, d) + ' IN (' + op.values.map(value => constantValueString(value, d)).join(', ') + ')';
-  }
-  if (op instanceof NotInOperation) {
-    return inOperandString(op.element, d) + ' NOT IN (' + op.values.map(value => constantValueString(value, d)).join(', ') + ')';
-  }
-  if (op instanceof NotOperation) return 'NOT (' + sqlConditionToString(op.element, d) + ')';
-  if (op instanceof IsNotNullOperation) return sqlConditionToString(op.element, d) + ' IS NOT NULL';
-  if (op instanceof IsNullOperation) return sqlConditionToString(op.element, d) + ' IS NULL';
-  if (op instanceof LogicalOperation) {
-    let left = sqlConditionToString(op.left, d);
-    let right = sqlConditionToString(op.right, d);
-    if (needsParentheses(op, op.left)) left = '(' + left + ')';
-    if (needsParentheses(op, op.right)) right = '(' + right + ')';
-    return left + LOGICAL_OPERATOR_STR[op.operator] + right;
-  }
-  if (op instanceof ComparisonOperation && op.operator === ComparisonOperator.MATCHES) {
-    return d.regexMatches(sqlConditionToString(op.left, d), sqlConditionToString(op.right, d));
-  }
-  if (op instanceof ComparisonOperation) {
-    let sql = sqlConditionToString(op.left, d) + COMPARISON_OPERATOR_STR[op.operator] + sqlConditionToString(op.right, d);
-    if ((op.operator === ComparisonOperator.LIKE || op.operator === ComparisonOperator.NOT_LIKE)
-      && op.right instanceof StringConstantOperation
-      && (op.right.value.includes(LIKE_ESCAPE) || op.right.value.includes('\\'))) {
-      // the pattern has a literal %, _ or escape character in it, or a backslash, which Postgres and Databricks
-      // would otherwise take as LIKE's own escape
-      sql += " ESCAPE '" + LIKE_ESCAPE + "'";
-    }
-    return sql;
-  }
-  if (op instanceof ConstantOperation) return constantValueString(op, d);
-  if (op instanceof RelationExistsOperation) {
-    if (!(op.relation instanceof TableAlias)) throw new TypeError('An EXISTS is written once the relation it reads is an alias');
-    return 'EXISTS (SELECT 1 FROM ' + relationString(op.relation, d) + ' AS ' + op.relation.name + ' WHERE ' + sqlConditionToString(op.condition, d) + ')';
-  }
-  if (isCondition(op)) throw new TypeError('A condition is written once its columns and joins are resolved: ' + op.constructor.name);
-  return sqlOperationToString(op, d);   // a column or an expression: written as in a select list
-}
-
-/** The CASE, its condition resolved: constants in its branches are written as they are in a comparison. */
-function caseString(op: CaseOperation, d: SqlDialect): string {
-  const branch = (value: RelationalOperationElement): string =>
-    value instanceof ConstantOperation ? constantValueString(value, d) : sqlOperationToString(value, d);
-  let sql = 'CASE WHEN ' + sqlConditionToString(op.condition, d) + ' THEN ' + branch(op.then);
-  if (op.fallback !== undefined) sql += ' ELSE ' + branch(op.fallback);
-  return sql + ' END';
-}
-
-export function sqlOperationToString(operation: RelationalOperationElement, d: SqlDialect): string {
-  if (operation instanceof TableAliasColumn) {
-    return operation.tableAlias.name + '.' + operation.column.name;
-  }
-  if (operation instanceof WindowFunctionOperation) {
-    const fn = WINDOW_SQL_NAMES[operation.func];
-    const parts: string[] = [];
-    if (operation.element !== null && operation.element !== undefined) {
-      parts.push(sqlOperationToString(operation.element, d));
-    }
-    if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
-    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
-    const sql = fn + '(' + parts.join(', ') + ')';
-    return sql + over(operation.window, d, ' OVER ()');
-  }
-  if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.COUNT_DISTINCT) {
-    return 'COUNT(DISTINCT ' + sqlOperationToString(operation.element, d) + ')';
-  }
-  if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.STRING_AGG) {
-    const sql = d.stringAgg(
-      sqlOperationToString(operation.element, d),
-      d.stringLiteral(operation.separator ?? ''),
-      operation.orderBy.map(s => ({ expression: sqlOperationToString(s.column, d), descending: s.direction === SortDirection.DESC, nullsFirst: s.nullsFirst })),
-      operation.window !== undefined,
-    );
-    return sql + over(operation.window, d);
-  }
-  if (operation instanceof AggregateOperation
-      && (operation.operator === AggregateOperator.PERCENTILE_CONT || operation.operator === AggregateOperator.PERCENTILE_DISC)) {
-    // ANSI's ordered-set aggregate: the fraction is the argument, and the values it is taken from are ordered in the group. A continuous
-    // percentile interpolates, so it takes the values as floating point
-    let values = sqlOperationToString(operation.element, d);
-    if (operation.operator === AggregateOperator.PERCENTILE_CONT) values = `CAST(${values} AS ${d.doubleType})`;
-    return `${operation.operator}(${operation.fraction}) WITHIN GROUP (ORDER BY ${values}${d.percentileOrdering(operation.fromLargest)})`;
-  }
-  if (operation instanceof AggregateOperation) {
-    const fn = AGGREGATE_SQL_NAMES[operation.operator] ?? operation.operator;
-    return fn + '(' + sqlOperationToString(operation.element, d) + ')' + over(operation.window, d);
-  }
-  if (operation instanceof ScalarFunctionOperation && operation.func === ScalarFunction.DAY_NAME) {
-    // the name of the day is spelled out, as there is no standard function for it
-    const whens = DAY_NAMES.map((name, i) => `WHEN ${i + 1} THEN '${name}'`).join(' ');
-    return `CASE ${d.isoDayOfWeek(sqlOperationToString(operation.element, d))} ${whens} END`;
-  }
-  if (operation instanceof ScalarFunctionOperation && VECTOR_METRICS.has(operation.func)) {
-    const [vector] = operation.extraArgs;
-    if (!(vector instanceof VectorValue)) throw new Error(`${operation.func} compares a vector column with a vector`);
-    return d.vectorDistance(operation.func, sqlOperationToString(operation.element, d), vector);
-  }
-  if (operation instanceof ScalarFunctionOperation) {
-    const fn = SCALAR_SQL_NAMES[operation.func]!;
-    const parts: string[] = [sqlOperationToString(operation.element, d)];
-    if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
-    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
-    const sql = fn + '(' + parts.join(', ') + ')';
-    return operation.cast ? 'CAST(' + sql + ' AS ' + operation.cast + ')' : sql;
-  }
-  if (operation instanceof DateExtractOperation) {
-    const element = sqlOperationToString(operation.element, d);
-    return operation.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : 'EXTRACT(' + operation.part + ' FROM ' + element + ')';
-  }
-  if (operation instanceof RecentDayOfWeekOperation) {
-    const date = 'CAST(' + sqlOperationToString(operation.element, d) + ' AS DATE)';
-    // the days back to that day of the week: 0 to 6 on or before the date, 1 to 7 before it
-    const back = `((${d.isoDayOfWeek(date)} - ${operation.day} + ${operation.inclusive ? 7 : 6}) % 7${operation.inclusive ? '' : ' + 1'})`;
-    return `(${date} - CAST(${back} AS INTEGER))`;
-  }
-  if (operation instanceof DateTruncOperation) {
-    return "CAST(DATE_TRUNC('" + operation.part.toLowerCase() + "', " + sqlOperationToString(operation.element, d) + ') AS DATE)';
-  }
-  if (operation instanceof DateArithmeticOperation) {
-    const op = operation.isAdd ? '+' : '-';
-    const moved = `${sqlOperationToString(operation.element, d)} ${op} ${intervalString(operation.n, operation.unit)}`;
-    // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
-    return columnType(operation.element).toUpperCase() === 'DATE' ? `CAST(${moved} AS DATE)` : moved;
-  }
-  if (operation instanceof DateDiffOperation) {
-    const other = operation.other instanceof RelationalOperationElement
-      ? sqlOperationToString(operation.other, d)
-      : operation.other instanceof DateOnly ? sqlFormatDate(operation.other) : sqlFormatDatetime(operation.other);
-    return d.dateDiff(operation.unit, sqlOperationToString(operation.element, d), other);
-  }
-  if (operation instanceof CountAllOperation) return 'COUNT(*)';
-  if (operation instanceof ConstantOperation) return selectedConstantString(operation, d);
-  if ((operation as unknown) instanceof QuerySpecification) {   // a query of one column is a value: the scalar subquery of an aggregate
-    const query = operation as unknown as QuerySpecification;
-    if (query.columns.length !== 1) throw new Error('A query is a value when it has one column');
-    return '(' + queryToString(query, d) + ')';
-  }
-  if (operation instanceof CaseOperation) return caseString(operation, d);
-  if (isCondition(operation)) return sqlConditionToString(operation, d);   // a condition in an expression, or selected as a column
-  if (operation instanceof ConcatOperation) return operation.parts.map(part => operandString(part, d)).join(' || ');
-  if (operation instanceof IntervalOperation) { // the timestamps are typed, as a select list's constants are
-    return sqlOperationToString(operation.left, d) + ' - ' + sqlOperationToString(operation.right, d);
-  }
-  if (operation instanceof ArithmeticOperation) {
-    let left = operandString(operation.left, d);
-    let right = operandString(operation.right, d);
-    if (arithmeticNeedsParentheses(operation, operation.left, false)) left = '(' + left + ')';
-    if (arithmeticNeedsParentheses(operation, operation.right, true)) right = '(' + right + ')';
-    // a division is a double, but Postgres divides an integer by an integer as integers: 1 / 2 is 0
-    if (operation.operator === ArithmeticOperator.DIVIDE && operation.integerOperands) left = 'CAST(' + left + ' AS ' + d.doubleType + ')';
-    return left + ' ' + operation.operator + ' ' + right;
-  }
-  if (operation instanceof Alias) {
-    return sqlOperationToString(operation.element, d) + ' AS ' + d.quoteIdentifier(operation.name);
-  }
-  throw new TypeError('Unknown operation in sqlOperationToString: ' + operation.constructor.name);
-}
 
 /**
  * Whether `child` must be parenthesised where it is an operand of `parent`.
@@ -371,64 +152,311 @@ export function needsParentheses(parent: LogicalOperation, child: RelationalOper
   return child instanceof LogicalOperation && child.operator !== parent.operator;
 }
 
+// --- the keywords and the clauses they make: each is written by one of these functions and no other -------------------------------------
+
+function cast(sql: string, sqlType: string): string {
+  return `CAST(${sql} AS ${sqlType})`;
+}
+
+function extract(part: string, sql: string): string {
+  return `EXTRACT(${part} FROM ${sql})`;
+}
+
+function dateTrunc(part: string, sql: string): string {
+  return `DATE_TRUNC('${part}', ${sql})`;
+}
+
+function intervalLiteral(amount: string, unit: string): string {
+  return `INTERVAL '${amount}' ${unit}`;
+}
+
+/** `function(argument, ...)`. */
+function call(fn: string, ...args: string[]): string {
+  return fn + '(' + args.join(', ') + ')';
+}
+
+/** `DISTINCT ` (it is followed by what is made distinct, a select list or an aggregate's argument), or nothing. */
+function distinctWord(distinct: boolean): string {
+  return distinct ? 'DISTINCT ' : '';
+}
+
+/** `<sql> AS <name>`: the name of a relation in FROM or JOIN, or the name given to a selected column (which is quoted by the caller). */
+function as(sql: string, name: string): string {
+  return sql + ' AS ' + name;
+}
+
+/** `CASE [operand] WHEN <when> THEN <then> ... [ELSE <default>] END`: searched when there is no operand, simple when there is one. */
+function caseSql(operand: string | undefined, whens: [string, string][], fallback: string | undefined): string {
+  return 'CASE' + (operand !== undefined ? ' ' + operand : '') + whens.map(([when, then]) => ` WHEN ${when} THEN ${then}`).join('')
+    + (fallback !== undefined ? ' ELSE ' + fallback : '') + ' END';
+}
+
+function count(argument: string): string {
+  return call('COUNT', argument);
+}
+
+/** `ORDER BY` and what is ordered by. */
+function orderBy(items: string[]): string {
+  return 'ORDER BY ' + items.join(', ');
+}
+
+function directionString(direction: SortDirection): string {
+  return direction === SortDirection.ASC ? 'ASC' : 'DESC';
+}
+
+/** The OVER clause that follows a function, with a space before it: nothing when it has no window, unless it is `always`, which is over all the rows (`OVER ()`). */
+export function over(window: WindowSpecification | undefined, d: SqlDialect, always = false): string {
+  const spec = window ?? (always ? new WindowSpecification() : undefined);
+  return spec !== undefined ? ' ' + toSqlString(spec, d) : '';
+}
+
+// --- a node of a query: one handler for each kind of node, each writing its parts by calling `toSqlString` -------------------------------
+
+type Handler<T> = (node: T, d: SqlDialect, asOperand: boolean) => string;
+const handlers = new Map<Function, Handler<any>>();
+
+function handle<T>(kind: abstract new (...args: any[]) => T, handler: Handler<T>): void {
+  handlers.set(kind, handler);
+}
+
+/**
+ * A resolved node of the class form as SQL: the handler of its kind writes it, and writes what it is made of by calling this again, so a
+ * condition, an expression and a literal are all written the same way. `asOperand` is for what is compared, combined or chosen between (the
+ * operands of a comparison, an arithmetic, a `||`, an IN, a CASE): a date there is a bare quoted literal, where in a select list, in a
+ * function's argument or a grouping it is typed (`DATE '2020-01-01'`), as a bare quoted literal would come back as text.
+ */
+export function toSqlString(node: unknown, d: SqlDialect, asOperand = false): string {
+  for (let proto = Object.getPrototypeOf(node); proto !== null; proto = Object.getPrototypeOf(proto)) {
+    const handler = handlers.get(proto.constructor);
+    if (handler !== undefined) return handler(node, d, asOperand);
+  }
+  const name = (node as object).constructor.name;
+  if (isCondition(node)) throw new TypeError('A condition is written once its columns and joins are resolved: ' + name);
+  throw new TypeError('Not something that is written as SQL: ' + name);
+}
+
+/** An expression as it is written in a select list: a constant is typed. */
+export function sqlOperationToString(operation: RelationalOperationElement, d: SqlDialect): string {
+  return toSqlString(operation, d);
+}
+
+/** A condition as it is written where it is a filter (a WHERE, a HAVING, a join's ON): a constant in it is bare, as in a comparison. */
+export function sqlConditionToString(op: RelationalOperationElement, d: SqlDialect): string {
+  return toSqlString(op, d, true);
+}
+
+const operand = (node: unknown, d: SqlDialect): string => toSqlString(node, d, true);
+
+handle(NoOperation, () => '');
+handle(TableAliasColumn, node => node.tableAlias.name + '.' + node.column.name);
+
+handle(StringConstantOperation, (node, d) => d.stringLiteral(node.value));
+handle(DateConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'DATE ') + sqlFormatDate(node.value));
+handle(DateTimeConstantOperation, (node, _d, asOperand) => (asOperand ? '' : 'TIMESTAMP ') + sqlFormatDatetime(node.value));
+handle(IntegerConstantOperation, node => String(node.value));
+// 200.0, so it stays a float
+handle(FloatConstantOperation, node => Number.isInteger(node.value) && Math.abs(node.value) < 1e21 ? node.value.toFixed(1) : String(node.value));
+handle(BooleanConstantOperation, node => node.value ? 'TRUE' : 'FALSE');
+// a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
+handle(DecimalConstantOperation, node => node.decimal === undefined
+  ? String(node.value) : cast(`'${node.decimal.text}'`, `DECIMAL(${node.decimal.precision}, ${node.decimal.scale})`));
+handle(IntervalConstantOperation, node => intervalLiteral(String(node.value.totalSeconds()), 'SECOND'));
+handle(CurrentDateOperation, () => 'CURRENT_DATE');
+handle(CurrentTimestampOperation, () => 'CURRENT_TIMESTAMP');
+
+handle(LogicalOperation, (node, d) => {
+  let left = operand(node.left, d);
+  let right = operand(node.right, d);
+  if (needsParentheses(node, node.left)) left = '(' + left + ')';
+  if (needsParentheses(node, node.right)) right = '(' + right + ')';
+  return left + LOGICAL_OPERATOR_STR[node.operator] + right;
+});
+handle(NotOperation, (node, d) => 'NOT (' + operand(node.element, d) + ')');
+handle(IsNotNullOperation, (node, d) => operand(node.element, d) + ' IS NOT NULL');
+handle(IsNullOperation, (node, d) => operand(node.element, d) + ' IS NULL');
+
+function inString(node: InOperation | NotInOperation, d: SqlDialect): string {
+  let element = operand(node.element, d);
+  if (isCondition(node.element) && !(node.element instanceof InOperation || node.element instanceof NotInOperation)) {
+    element = '(' + element + ')';   // a comparison and an AND are looser than IN
+  }
+  return element + (node instanceof NotInOperation ? ' NOT IN (' : ' IN (') + node.values.map(value => operand(value, d)).join(', ') + ')';
+}
+handle(InOperation, inString);
+handle(NotInOperation, inString);
+
+handle(ComparisonOperation, (node, d) => {
+  if (node.operator === ComparisonOperator.MATCHES) return d.regexMatches(operand(node.left, d), operand(node.right, d));
+  let sql = operand(node.left, d) + COMPARISON_OPERATOR_STR[node.operator] + operand(node.right, d);
+  if ((node.operator === ComparisonOperator.LIKE || node.operator === ComparisonOperator.NOT_LIKE)
+    && node.right instanceof StringConstantOperation
+    && (node.right.value.includes(LIKE_ESCAPE) || node.right.value.includes('\\'))) {
+    // the pattern has a literal %, _ or escape character in it, or a backslash, which Postgres and Databricks
+    // would otherwise take as LIKE's own escape
+    sql += " ESCAPE '" + LIKE_ESCAPE + "'";
+  }
+  return sql;
+});
+
+handle(RelationExistsOperation, (node, d) => {
+  if (!(node.relation instanceof TableAlias)) throw new TypeError('An EXISTS is written once the relation it reads is an alias');
+  return 'EXISTS (' + selectString('1', node.relation, [], operand(node.condition, d), false, d) + ')';
+});
+
+handle(WindowSpecification, (node, d) => {
+  const parts: string[] = [];
+  if (node.partitionBy.length > 0) parts.push('PARTITION BY ' + node.partitionBy.map(part => toSqlString(part, d)).join(', '));
+  if (node.orderBy.length > 0) parts.push(orderBy(node.orderBy.map(sort => toSqlString(sort, d))));
+  return 'OVER (' + parts.join(' ') + ')';
+});
+
+/** What a sort orders by (a column or an expression, or by its name a column of the select: an `Alias`), and where the missing values go. */
+handle(SortOperation, (node, d) => (node.column instanceof Alias ? d.quoteIdentifier(node.column.name) : toSqlString(node.column, d)) + sortSuffix(node));
+
+handle(WindowFunctionOperation, (node, d) => {
+  const args: string[] = [];
+  if (node.element !== null && node.element !== undefined) args.push(toSqlString(node.element, d));
+  if (node.secondArg !== undefined) args.push(String(node.secondArg));
+  args.push(...node.extraArgs.map(arg => extraArgSql(arg, d)));
+  return call(WINDOW_SQL_NAMES[node.func], ...args) + over(node.window, d, true);
+});
+
+handle(AggregateOperation, (node, d) => {
+  const element = toSqlString(node.element, d);
+  if (node.operator === AggregateOperator.COUNT_DISTINCT) return count(distinctWord(true) + element);
+  if (node.operator === AggregateOperator.STRING_AGG) {
+    const sql = d.stringAgg(
+      element,
+      d.stringLiteral(node.separator ?? ''),
+      node.orderBy.map(sort => ({ expression: toSqlString(sort.column, d), descending: sort.direction === SortDirection.DESC, nullsFirst: sort.nullsFirst })),
+      node.window !== undefined,
+    );
+    return sql + over(node.window, d);
+  }
+  if (node.operator === AggregateOperator.PERCENTILE_CONT || node.operator === AggregateOperator.PERCENTILE_DISC) {
+    // ANSI's ordered-set aggregate: the fraction is the argument, and the values it is taken from are ordered in the group. A continuous
+    // percentile interpolates, so it takes the values as floating point
+    const values = node.operator === AggregateOperator.PERCENTILE_CONT ? cast(element, d.doubleType) : element;
+    return `${node.operator}(${node.fraction}) WITHIN GROUP (${orderBy([values + d.percentileOrdering(node.fromLargest)])})`;
+  }
+  return call(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator, element) + over(node.window, d);
+});
+
+handle(ScalarFunctionOperation, (node, d) => {
+  const element = toSqlString(node.element, d);
+  if (node.func === ScalarFunction.DAY_NAME) {
+    // the name of the day is spelled out, as there is no standard function for it
+    return caseSql(d.isoDayOfWeek(element), DAY_NAMES.map((name, i) => [String(i + 1), `'${name}'`] as [string, string]), undefined);
+  }
+  if (VECTOR_METRICS.has(node.func)) {
+    const [vector] = node.extraArgs;
+    if (!(vector instanceof VectorValue)) throw new Error(`${node.func} compares a vector column with a vector`);
+    return d.vectorDistance(node.func, element, vector);
+  }
+  const args = [element];
+  if (node.secondArg !== undefined) args.push(String(node.secondArg));
+  args.push(...node.extraArgs.map(arg => extraArgSql(arg, d)));
+  const sql = call(SCALAR_SQL_NAMES[node.func]!, ...args);
+  return node.cast ? cast(sql, node.cast) : sql;
+});
+
+handle(DateExtractOperation, (node, d) => {
+  const element = toSqlString(node.element, d);
+  return node.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : extract(node.part, element);
+});
+handle(RecentDayOfWeekOperation, (node, d) => {
+  const date = cast(toSqlString(node.element, d), 'DATE');
+  // the days back to that day of the week: 0 to 6 on or before the date, 1 to 7 before it
+  const back = `((${d.isoDayOfWeek(date)} - ${node.day} + ${node.inclusive ? 7 : 6}) % 7${node.inclusive ? '' : ' + 1'})`;
+  return `(${date} - ${cast(back, 'INTEGER')})`;
+});
+handle(DateTruncOperation, (node, d) => cast(dateTrunc(node.part.toLowerCase(), toSqlString(node.element, d)), 'DATE'));
+handle(DateArithmeticOperation, (node, d) => {
+  const moved = `${toSqlString(node.element, d)} ${node.isAdd ? '+' : '-'} ${intervalString(node.n, node.unit)}`;
+  // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
+  return columnType(node.element).toUpperCase() === 'DATE' ? cast(moved, 'DATE') : moved;
+});
+handle(DateDiffOperation, (node, d) => {
+  const other = node.other instanceof RelationalOperationElement
+    ? toSqlString(node.other, d)
+    : node.other instanceof DateOnly ? sqlFormatDate(node.other) : sqlFormatDatetime(node.other);
+  return d.dateDiff(node.unit, toSqlString(node.element, d), other);
+});
+handle(CountAllOperation, () => count('*'));
+
+handle(CaseOperation, (node, d) =>
+  caseSql(undefined, [[operand(node.condition, d), operand(node.then, d)]], node.fallback !== undefined ? operand(node.fallback, d) : undefined));
+handle(ConcatOperation, (node, d) => node.parts.map(part => operand(part, d)).join(' || '));
+// the timestamps are typed, as a select list's constants are
+handle(IntervalOperation, (node, d) => toSqlString(node.left, d) + ' - ' + toSqlString(node.right, d));
+handle(ArithmeticOperation, (node, d) => {
+  let left = operand(node.left, d);
+  let right = operand(node.right, d);
+  if (arithmeticNeedsParentheses(node, node.left, false)) left = '(' + left + ')';
+  if (arithmeticNeedsParentheses(node, node.right, true)) right = '(' + right + ')';
+  // a division is a double, but Postgres divides an integer by an integer as integers: 1 / 2 is 0
+  if (node.operator === ArithmeticOperator.DIVIDE && node.integerOperands) left = cast(left, d.doubleType);
+  return left + ' ' + node.operator + ' ' + right;
+});
+handle(Alias, (node, d) => as(toSqlString(node.element, d), d.quoteIdentifier(node.name)));
 
 // --- a query ------------------------------------------------------------------------------------------------------------------------
 
-/** What follows FROM or JOIN: the name of a table, or the query (or the union of two queries) that the alias is of, in brackets. */
-export function relationString(alias: TableAlias, d: SqlDialect): string {
-  const relation = alias.relation;
-  if (relation instanceof Table) return relation.qualifiedName;
-  if (!(relation instanceof QueryExpression)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
-  return '(' + queryExpressionString(relation, d) + ')';
-}
-
-/** A query as SQL, or a union: its two sides. */
-function queryExpressionString(relation: QueryExpression, d: SqlDialect): string {
-  if (relation instanceof UnionOperation) return unionSideString(relation.left, d) + (relation.all ? ' UNION ALL ' : ' UNION ') + unionSideString(relation.right, d);
-  if (!(relation instanceof QuerySpecification)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
-  return queryToString(relation, d);
-}
-
-/**
- * One side of a union: in brackets if it has an ORDER BY, a row limit or an offset, as SQL needs for them to belong to that side and not to
- * the whole union.
- */
-function unionSideString(side: QueryExpression, d: SqlDialect): string {
-  const sql = queryExpressionString(side, d);
-  return side instanceof OrderedQuerySpecification && (side.orderBy.length > 0 || side.limit !== undefined || side.offset) ? '(' + sql + ')' : sql;
-}
+handle(Table, node => node.qualifiedName);
+/** `<relation> AS t1`: what follows FROM or JOIN, or an EXISTS reads. */
+handle(TableAlias, (node, d) => as(toSqlString(node.relation, d), node.name));
+/** A query in brackets: a derived table, or a scalar subquery when it is a value of one column. */
+handle(QuerySpecification, (node, d) => '(' + queryToString(node, d) + ')');
+handle(UnionOperation, (node, d) => {
+  const union = (relation: UnionOperation): string => side(relation.left) + (relation.all ? ' UNION ALL ' : ' UNION ') + side(relation.right);
+  const side = (relation: QueryExpression): string => {
+    if (relation instanceof UnionOperation) return union(relation);
+    if (!(relation instanceof QuerySpecification)) throw new TypeError('Cannot read ' + relation.constructor.name + ' in a query');
+    const sql = queryToString(relation, d);
+    // in brackets if it has an ORDER BY, a row limit or an offset, as SQL needs for them to belong to that side and not to the whole union
+    return relation instanceof OrderedQuerySpecification && (relation.orderBy.length > 0 || relation.limit !== undefined || relation.offset) ? '(' + sql + ')' : sql;
+  };
+  return '(' + union(node) + ')';
+});
 
 /** `LEFT OUTER JOIN <relation> AS t1 ON (<condition> [AND <filter>])`, for a join whose target is an alias and whose condition is resolved. */
-export function joinString(join: JoinOperation, d: SqlDialect): string {
-  if (!(join.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + join.target.constructor.name);
-  const onFilter = join.filter !== undefined ? sqlConditionToString(join.filter, d) : '';
-  return ' ' + JOIN_WORDS[join.kind] + ' JOIN ' + relationString(join.target, d) + ' AS ' + join.target.name +
-    ' ON (' + sqlConditionToString(join.operation, d) + (onFilter ? ' AND ' + onFilter : '') + ')';
+handle(JoinOperation, (node, d) => {
+  if (!(node.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + node.target.constructor.name);
+  const condition = node.filter === undefined || node.filter instanceof NoOperation
+    ? node.operation : new LogicalOperation(node.operation as Operation, LogicalOperator.AND, node.filter);
+  return ' ' + JOIN_WORDS[node.kind] + ' JOIN ' + toSqlString(node.target, d) + ' ON (' + operand(condition, d) + ')';
+});
+
+/** `SELECT [DISTINCT] <columns> FROM <table> AS t0 [<joins>] [WHERE <where>]`: the part of a query that an EXISTS has too. */
+function selectString(columns: string, table: TableAlias | undefined, joins: readonly JoinOperation[], where: string, distinct: boolean, d: SqlDialect): string {
+  let sql = 'SELECT ' + distinctWord(distinct) + columns + ' FROM ' + (table !== undefined ? toSqlString(table, d) : '');
+  sql += joins.map(join => toSqlString(join, d)).join('');
+  return sql + (where ? ' WHERE ' + where : '');
 }
 
 /**
- * A query as SQL. The query is resolved: its columns, filter, grouping, having and sorts are expressions whose columns are `TableAliasColumn`s
- * (each read under the alias of its table), its `table` and the targets of its `joins` are aliases, and a relation that is not a table has been
- * planned the same way. `planQuery` (in `sql-planner`) resolves a query that a finder asked for into such a query.
+ * A query as SQL, not in brackets. The query is resolved: its columns, filter, grouping, having and sorts are expressions whose columns are
+ * `TableAliasColumn`s (each read under the alias of its table), its `table` and the targets of its `joins` are aliases, and a relation that is
+ * not a table is a query or a union that is resolved the same way. `planQuery` (in `sql-planner`) resolves a query that a finder asked for into
+ * such a query.
  */
 export function queryToString(query: QuerySpecification, d: SqlDialect): string {
   if (query.table !== undefined && !(query.table instanceof TableAlias)) throw new TypeError('A resolved query reads from an alias');
-  let sql = (query.distinct ? 'SELECT DISTINCT ' : 'SELECT ') + query.columns.map(column => sqlOperationToString(column, d)).join(',');
-  sql += ' FROM ' + (query.table !== undefined ? relationString(query.table, d) + ' AS ' + query.table.name : '');
-  sql += query.joins.map(join => joinString(join, d)).join('');
-  const where = sqlConditionToString(query.filter, d);
-  if (where) sql += ' WHERE ' + where;
-  if (query.groupBy.length > 0) sql += ' GROUP BY ' + query.groupBy.map(group => sqlOperationToString(group, d)).join(', ');
-  const having = query.having !== undefined ? sqlConditionToString(query.having, d) : '';
+  let sql = selectString(query.columns.map(column => toSqlString(column, d)).join(','), query.table, query.joins, operand(query.filter, d), query.distinct, d);
+  if (query.groupBy.length > 0) sql += ' GROUP BY ' + query.groupBy.map(group => toSqlString(group, d)).join(', ');
+  const having = query.having !== undefined ? operand(query.having, d) : '';
   if (having) sql += ' HAVING ' + having;
   if (query instanceof OrderedQuerySpecification) {
     if (query.orderBy.length > 0) {
       // a SELECT DISTINCT is ordered by the names it selects the columns under, where the database needs that
       const shown = new Map<string, string>();
       if (query.distinct && d.distinctOrderedByName) {
-        for (const column of query.columns) if (column instanceof Alias) shown.set(sqlOperationToString(column.element, d), d.quoteIdentifier(column.name));
+        for (const column of query.columns) if (column instanceof Alias) shown.set(toSqlString(column.element, d), d.quoteIdentifier(column.name));
       }
-      sql += ' ORDER BY ' + query.orderBy.map(sort => sortString(sort, d, shown)).join(', ');
+      sql += ' ' + orderBy(query.orderBy.map(sort => {
+        const expression = sort.column instanceof Alias ? undefined : toSqlString(sort.column, d);
+        return expression !== undefined && shown.has(expression) ? shown.get(expression)! + sortSuffix(sort) : toSqlString(sort, d);
+      }));
     }
     if (query.limit !== undefined) sql += ' LIMIT ' + query.limit;
     if (query.offset !== undefined) sql += ' OFFSET ' + query.offset;
@@ -436,9 +464,14 @@ export function queryToString(query: QuerySpecification, d: SqlDialect): string 
   return sql;
 }
 
-/** What a sort orders by: a column or an expression, or by its name a column of the select (an `Alias`), and where the missing values go. */
-function sortString(sort: SortOperation, d: SqlDialect, shown: ReadonlyMap<string, string>): string {
-  if (sort.column instanceof Alias) return d.quoteIdentifier(sort.column.name) + sortSuffix(sort);
-  const expression = sqlOperationToString(sort.column, d);
-  return (shown.get(expression) ?? expression) + sortSuffix(sort);
+/** An extra argument of a function, written as a literal: a string quoted, a number as it is. */
+function extraArgSql(arg: unknown, d: SqlDialect): string {
+  return typeof arg === 'string' ? d.stringLiteral(arg) : String(arg);
+}
+
+/**
+ * A constant as it is written in a comparison: `constantValueString` is `toSqlString` of it as an operand.
+ */
+export function constantValueString(op: ConstantOperation, d: SqlDialect): string {
+  return toSqlString(op, d, true);
 }
