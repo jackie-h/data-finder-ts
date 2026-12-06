@@ -441,7 +441,7 @@ export class WindowFunctionOperation extends UnaryOperation implements Sortable 
 
   over(partitionBy?: RelationalOperationElement[], orderBy?: SortOperation[]): WindowFunctionOperation {
     return new WindowFunctionOperation(this.element, this.func, this.displayName, this.secondArg,
-      [...this.extraArgs], new WindowSpecification(partitionBy ?? [], orderBy ?? []));
+      [...this.extraArgs], new WindowSpecification(partitionBy ?? [], orderBy ?? this.window?.orderBy ?? []));
   }
 }
 

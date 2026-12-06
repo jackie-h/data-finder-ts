@@ -177,10 +177,19 @@ export abstract class Attribute implements Aliasable {
     return new NotInOperation(this.cwj(), this._constants(values));
   }
 
+  /**
+   * The window of a ranking or offset function. With no `orderBy` the rows are ordered by this column itself, as `ascending` says: a window
+   * with no order ties every row, so `rank` would be 1 for all of them.
+   */
   private _windowSpec(
     partitionBy?: Attribute | ColumnWithJoin | (Attribute | ColumnWithJoin)[],
     orderBy?: SortOperation | SortOperation[],
+    ascending = true,
   ): WindowSpecification {
+    if (orderBy === undefined) orderBy = ascending ? this.ascending() : this.descending();
+    else if (!ascending) {
+      throw new Error('ascending: false cannot be combined with orderBy: give the direction in orderBy, e.g. orderBy: x.descending()');
+    }
     const pbArr = partitionBy === undefined ? [] : Array.isArray(partitionBy) ? partitionBy : [partitionBy];
     const pb = pbArr.map(x => x instanceof Attribute ? x.cwj() : x);
     const ob = orderBy === undefined ? [] : Array.isArray(orderBy) ? orderBy : [orderBy];
@@ -201,14 +210,18 @@ export abstract class Attribute implements Aliasable {
    * - `method: 'max'` → fraction of values at or below this row (cumulative distribution).
    *
    * `partitionBy` restarts the ranking within each group of distinct values.
+   *
+   * Rows are ranked by this column, smallest first, or largest first with `ascending: false`. `orderBy` ranks by something else instead, and
+   * then carries its own directions (`ascending: false` with it is an error).
    */
   rank(opts: {
     method?: 'min' | 'dense' | 'first' | 'max';
     pct?: boolean;
+    ascending?: boolean;
     partitionBy?: Attribute | ColumnWithJoin | (Attribute | ColumnWithJoin)[];
     orderBy?: SortOperation | SortOperation[];
   } = {}): WindowFunctionOperation {
-    const { method = 'min', pct = false, partitionBy, orderBy } = opts;
+    const { method = 'min', pct = false, ascending = true, partitionBy, orderBy } = opts;
     let func: WindowFunction;
     let name: string;
     if (pct) {
@@ -217,12 +230,13 @@ export abstract class Attribute implements Aliasable {
     } else if (method === 'first') { func = WindowFunction.ROW_NUMBER; name = 'Row Number'; }
     else if (method === 'dense') { func = WindowFunction.DENSE_RANK; name = 'Dense Rank'; }
     else { func = WindowFunction.RANK; name = 'Rank'; }
-    return new WindowFunctionOperation(null, func, name, undefined, [], this._windowSpec(partitionBy, orderBy));
+    return new WindowFunctionOperation(null, func, name, undefined, [], this._windowSpec(partitionBy, orderBy, ascending));
   }
 
   /**
    * Split rows into `buckets` equal-sized quantile bins ordered by `orderBy`.
-   * Each row receives a bucket number from 1 (lowest) to `buckets` (highest).
+   * Each row receives a bucket number from 1 (lowest) to `buckets` (highest). Rows are ordered by this column, smallest first, unless
+   * `orderBy` says otherwise.
    */
   qcut(buckets: number, opts: {
     partitionBy?: Attribute | ColumnWithJoin | (Attribute | ColumnWithJoin)[];
@@ -235,7 +249,8 @@ export abstract class Attribute implements Aliasable {
   /**
    * Return the value of this attribute from `periods` rows earlier (positive) or later (negative)
    * within the ordered window.
-   * Rows with no neighbour at the given offset return `null` (or `fillValue` if provided).
+   * Rows with no neighbour at the given offset return `null` (or `fillValue` if provided). Rows are ordered by this column, smallest first,
+   * unless `orderBy` says otherwise.
    */
   shift(periods = 1, opts: {
     fillValue?: string | number;
