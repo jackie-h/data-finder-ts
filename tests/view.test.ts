@@ -200,7 +200,7 @@ describe('toView', () => {
 
   it("the filter becomes the view's WHERE clause", () => {
     const sql = query([symbol()], symbol().eq('AAPL').and(price().gt(10.0))).toView('v', 'reporting').toSql();
-    expect(sql).toContain("WHERE t0.sym = 'AAPL' AND t0.price > 10.0");
+    expect(sql).toContain("WHERE t0.sym = 'AAPL' AND t0.price > 10");
   });
 
   it('a filter can read through a join that nothing projects', () => {

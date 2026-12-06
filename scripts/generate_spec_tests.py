@@ -185,6 +185,9 @@ class Translator:
             return 'true' if node else 'false'
         if isinstance(node, str):
             return js_str(node)
+        if isinstance(node, float) and node.is_integer():   # 5.0 is a float and 5 an integer in Python, and in JavaScript they are the same number
+            self.used.add('float')
+            return f'float({int(node)})'
         if isinstance(node, (int, float)):
             return repr(node)
         method = getattr(self, 'visit_' + node['kind'], None)
@@ -212,6 +215,8 @@ class Translator:
         if isinstance(node, dict) and node['kind'] == 'decimal':
             self.model_used.add('Decimal')
             return f"new Decimal('{node['value']}')"
+        if isinstance(node, (int, float)) and not isinstance(node, bool):   # a list of numbers: a vector, or the values of an IN
+            return repr(node)
         return self.expr(node)
 
     def visit_list(self, node) -> str:
@@ -312,8 +317,9 @@ class Translator:
             return f'{left}.repeat({right})'
         if op in ARITHMETIC_METHODS:
             if isinstance(left_node, (int, float)) and not isinstance(left_node, bool):   # 100 - f.price(): a number is not an expression until it is a constant
-                left = f'constant({left})'
-                self.used.add('constant')
+                if not left.startswith('float('):
+                    left = f'constant({left})'
+                    self.used.add('constant')
             return f'{left}.{ARITHMETIC_METHODS[op]}({right})'
         if op in CONDITION_METHODS:   # `a & b` and `a | b` join two conditions: and `a and b` cannot be overloaded in Python
             return f'{left}.{CONDITION_METHODS[op]}({right})'
@@ -327,6 +333,8 @@ class Translator:
             name = fn['name']
             if name == 'constant' and isinstance(node['args'][0], dict) and node['args'][0]['kind'] == 'decimal':
                 return args[0]   # constant(Decimal("1.5")) is the decimal itself
+            if name == 'constant' and isinstance(node['args'][0], float) and node['args'][0].is_integer():
+                return args[0]   # constant(5.0) is float(5)
             if name not in FREE_FUNCTIONS:
                 raise NotImplementedError(f'a call of {name}')
             self.used.add(FREE_FUNCTIONS[name])
@@ -335,7 +343,7 @@ class Translator:
         assert fn['kind'] == 'attr', fn
         owner, name = self.expr(fn['on']), fn['name']
         ts_name = method_name(name)
-        values = {k: self.value(v) for k, v in kwargs.items()}
+        values = {k: self.expr(v) if isinstance(v, float) else self.value(v) for k, v in kwargs.items()}   # 200.0 is float(200), as the filter of a navigation says
         if name in ('std', 'var') and kwargs:
             assert list(kwargs) == ['ddof'], kwargs   # the degrees of freedom are the one argument
             return f"{owner}.{ts_name}({', '.join(args + [values['ddof']])})"

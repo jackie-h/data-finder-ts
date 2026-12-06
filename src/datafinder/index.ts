@@ -6,7 +6,7 @@ export {
   DecimalFunctionOperation, DateFunctionOperation, BooleanFunctionOperation,
 } from './scalar-functions';
 export {
-  constant, countAll, today, now, firstDayOfThisMonth, firstDayOfThisQuarter, firstDayOfThisYear, mostRecentDayOfWeek, previousDayOfWeek,
+  constant, float, countAll, today, now, firstDayOfThisMonth, firstDayOfThisQuarter, firstDayOfThisYear, mostRecentDayOfWeek, previousDayOfWeek,
 } from './expressions';
 export { DayOfWeek } from '../model/relational';
 export { concat } from '../model/relational';
