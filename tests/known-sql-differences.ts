@@ -13,7 +13,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'not-parenthesised': [
   ],
   'float-constant-text': [
-    "tpch_bih_partsupp > R4",
   ],
   'join-condition-order': [
   ],
