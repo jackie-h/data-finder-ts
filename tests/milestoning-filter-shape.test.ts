@@ -3,7 +3,8 @@
  * in a WHERE clause and in a join's ON clause alike. A join's whole ON condition is parenthesised.
  */
 import { describe, it, expect } from 'vitest';
-import { toSql, needsParentheses } from '../src/datafinder/sql-generator';
+import { toSql } from '../src/datafinder/sql-generator';
+import { needsParentheses } from '../src/datafinder/sql-strings';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { Column, JoinOperation, JoinKind, JoinTreeNodeOperation, LogicalOperation, LogicalOperator, NoOperation, Table } from '../src/model/relational';
 import { BiTemporalColumns, MilestonedTable, ProcessingTemporalColumns } from '../src/model/milestoning';

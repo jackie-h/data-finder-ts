@@ -1,0 +1,306 @@
+/**
+ * The SQL string of a query, written from the class form of `sql-query-builder`: the spelling of operators, literals, dates, intervals and
+ * functions, and an expression written out.
+ */
+import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
+import { SqlDialect, sortSuffix } from './dialect';
+import { TableAliasColumn, RenderedSql, columnType, DISTINCT, taken } from './sql-query-builder';
+
+export const JOIN_WORDS: Record<JoinKind, string> = {
+  [JoinKind.INNER]: 'INNER', [JoinKind.LEFT]: 'LEFT OUTER', [JoinKind.RIGHT]: 'RIGHT OUTER', [JoinKind.FULL]: 'FULL OUTER',
+};
+
+export function sqlFormatDatetime(value: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}'`;
+}
+
+export function sqlFormatDate(value: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}'`;
+}
+
+export const LOGICAL_OPERATOR_STR: Record<LogicalOperator, string> = {
+  [LogicalOperator.AND]: ' AND ',
+  [LogicalOperator.OR]: ' OR ',
+};
+
+export const COMPARISON_OPERATOR_STR: Record<ComparisonOperator, string> = {
+  [ComparisonOperator.EQUAL]: ' = ',
+  [ComparisonOperator.NOT_EQUAL]: ' <> ',
+  [ComparisonOperator.LESS_THAN]: ' < ',
+  [ComparisonOperator.GREATER_THAN]: ' > ',
+  [ComparisonOperator.LESS_THAN_OR_EQUAL_TO]: ' <= ',
+  [ComparisonOperator.GREATER_THAN_OR_EQUAL_TO]: ' >= ',
+  [ComparisonOperator.LIKE]: ' LIKE ',
+  [ComparisonOperator.NOT_LIKE]: ' NOT LIKE ',
+  [ComparisonOperator.MATCHES]: ' MATCHES ',   // written by the dialect, see buildFilter
+};
+
+export const AGGREGATE_SQL_NAMES: Partial<Record<AggregateOperator, string>> = {
+  [AggregateOperator.AVERAGE]: 'AVG',
+};
+
+/**
+ * Comparisons that are never true for a missing value. Legend guards these on an optional property with IS NOT NULL;
+ * it does not guard `=` (which a missing value never matches either). A `<>` of a column and a value is not guarded but
+ * widened: `<> x OR IS NULL`.
+ */
+export const GUARDED_COMPARISONS = new Set<ComparisonOperator>([
+  ComparisonOperator.LESS_THAN, ComparisonOperator.GREATER_THAN, ComparisonOperator.LESS_THAN_OR_EQUAL_TO,
+  ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, ComparisonOperator.LIKE,
+]);
+
+export const WINDOW_SQL_NAMES: Record<WindowFunction, string> = {
+  [WindowFunction.ROW_NUMBER]: 'ROW_NUMBER',
+  [WindowFunction.RANK]: 'RANK',
+  [WindowFunction.DENSE_RANK]: 'DENSE_RANK',
+  [WindowFunction.NTILE]: 'NTILE',
+  [WindowFunction.LAG]: 'LAG',
+  [WindowFunction.LEAD]: 'LEAD',
+  [WindowFunction.FIRST_VALUE]: 'FIRST_VALUE',
+  [WindowFunction.LAST_VALUE]: 'LAST_VALUE',
+  [WindowFunction.CUME_DIST]: 'CUME_DIST',
+  [WindowFunction.PERCENT_RANK]: 'PERCENT_RANK',
+};
+
+/** The SQL name of each scalar function that is one function of the database (the name of a day is spelled out). */
+export const SCALAR_SQL_NAMES: Partial<Record<ScalarFunction, string>> = {
+  [ScalarFunction.ABS]: 'ABS',
+  [ScalarFunction.CEILING]: 'CEILING',
+  [ScalarFunction.FLOOR]: 'FLOOR',
+  [ScalarFunction.MOD]: 'MOD',
+  [ScalarFunction.POWER]: 'POWER',
+  [ScalarFunction.SQRT]: 'SQRT',
+  [ScalarFunction.ROUND]: 'ROUND',
+  [ScalarFunction.UPPER]: 'UPPER',
+  [ScalarFunction.LOWER]: 'LOWER',
+  [ScalarFunction.TRIM]: 'TRIM',
+  [ScalarFunction.LTRIM]: 'LTRIM',
+  [ScalarFunction.RTRIM]: 'RTRIM',
+  [ScalarFunction.LENGTH]: 'LENGTH',
+  [ScalarFunction.REVERSE]: 'REVERSE',
+  [ScalarFunction.LEFT]: 'LEFT',
+  [ScalarFunction.RIGHT]: 'RIGHT',
+  [ScalarFunction.REPEAT]: 'REPEAT',
+  [ScalarFunction.REPLACE]: 'REPLACE',
+  [ScalarFunction.SUBSTRING]: 'SUBSTRING',
+  [ScalarFunction.COALESCE]: 'COALESCE',
+  [ScalarFunction.SIN]: 'SIN',
+  [ScalarFunction.COS]: 'COS',
+  [ScalarFunction.TAN]: 'TAN',
+  [ScalarFunction.ASIN]: 'ASIN',
+  [ScalarFunction.ACOS]: 'ACOS',
+  [ScalarFunction.ATAN]: 'ATAN',
+  [ScalarFunction.ATAN2]: 'ATAN2',
+  [ScalarFunction.EXP]: 'EXP',
+  [ScalarFunction.LOG]: 'LN',
+};
+
+export function constantValueString(op: ConstantOperation, d: SqlDialect): string {
+  if (op instanceof StringConstantOperation) return d.stringLiteral(op.value);
+  if (op instanceof DateConstantOperation) return sqlFormatDate(op.value);
+  if (op instanceof DateTimeConstantOperation) return sqlFormatDatetime(op.value);
+  if (op instanceof IntegerConstantOperation) return String(op.value);
+  if (op instanceof FloatConstantOperation) return Number.isInteger(op.value) && Math.abs(op.value) < 1e21 ? op.value.toFixed(1) : String(op.value); // 200.0, so it stays a float
+  if (op instanceof BooleanConstantOperation) return op.value ? 'TRUE' : 'FALSE';
+  // a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
+  if (op instanceof DecimalConstantOperation) return op.decimal === undefined ? String(op.value) : `CAST('${op.decimal.text}' AS DECIMAL(${op.decimal.precision}, ${op.decimal.scale}))`;
+  if (op instanceof IntervalConstantOperation) return "INTERVAL '" + op.value.totalSeconds() + "' SECOND";
+  if (op instanceof CurrentDateOperation) return 'CURRENT_DATE';
+  if (op instanceof CurrentTimestampOperation) return 'CURRENT_TIMESTAMP';
+  throw new Error('Unknown constant operation');
+}
+
+/** A constant in the select list. A bare quoted literal would come back as text, so dates are typed. */
+export function selectedConstantString(op: ConstantOperation, d: SqlDialect): string {
+  if (op instanceof DateTimeConstantOperation) return 'TIMESTAMP ' + constantValueString(op, d);
+  if (op instanceof DateConstantOperation) return 'DATE ' + constantValueString(op, d);
+  return constantValueString(op, d);
+}
+
+/** The arithmetic that is `copy` of `of`, as it says its operands are integers. */
+export function withIntegerOperands(copy: ArithmeticOperation, of: ArithmeticOperation): ArithmeticOperation {
+  copy.integerOperands = of.integerOperands;
+  return copy;
+}
+
+export function windowSpecToString(window: WindowSpecification, d: SqlDialect): string {
+  const parts: string[] = [];
+  if (window.partitionBy.length > 0) {
+    parts.push('PARTITION BY ' + window.partitionBy.map(p => sqlOperationToString(p, d)).join(', '));
+  }
+  if (window.orderBy.length > 0) {
+    parts.push('ORDER BY ' + window.orderBy.map(s =>
+      sqlOperationToString(s.column, d) + sortSuffix(s),
+    ).join(', '));
+  }
+  return 'OVER (' + parts.join(' ') + ')';
+}
+
+/** The OVER clause that follows a function, with a space before it; `fallback` when the function has no window. */
+export function over(window: WindowSpecification | undefined, d: SqlDialect, fallback = ''): string {
+  return window !== undefined ? ' ' + windowSpecToString(window, d) : fallback;
+}
+
+/** An extra argument of a function, written as a literal: a string quoted, a number as it is. */
+export function extraArgSql(arg: unknown, d: SqlDialect): string {
+  return typeof arg === 'string' ? d.stringLiteral(arg) : String(arg);
+}
+
+export const ARITHMETIC_PRECEDENCE: Record<ArithmeticOperator, number> = {
+  [ArithmeticOperator.ADD]: 1,
+  [ArithmeticOperator.SUBTRACT]: 1,
+  [ArithmeticOperator.MULTIPLY]: 2,
+  [ArithmeticOperator.DIVIDE]: 2,
+};
+
+/**
+ * Whether `child` must be parenthesised as an operand of `parent`: it binds more loosely than the parent, or it
+ * is the right operand of a - or / and binds equally (a - (b - c) is not a - b - c).
+ */
+export function arithmeticNeedsParentheses(parent: ArithmeticOperation, child: RelationalOperationElement, onRight: boolean): boolean {
+  if (!(child instanceof ArithmeticOperation)) return false;
+  const here = ARITHMETIC_PRECEDENCE[parent.operator];
+  const there = ARITHMETIC_PRECEDENCE[child.operator];
+  return there < here || (there === here && onRight
+    && (parent.operator === ArithmeticOperator.SUBTRACT || parent.operator === ArithmeticOperator.DIVIDE));
+}
+
+export function operandString(operation: RelationalOperationElement, d: SqlDialect): string {
+  return operation instanceof ConstantOperation ? constantValueString(operation, d) : sqlOperationToString(operation, d);
+}
+
+/**
+ * `INTERVAL '5' DAY` in the units ANSI has (YEAR, MONTH, DAY, HOUR, MINUTE, SECOND): a week is 7 days and a microsecond a millionth of a
+ * second.
+ */
+export function intervalString(n: number, unit: DatePart): string {
+  if (unit === DatePart.WEEK) { n *= 7; unit = DatePart.DAY; }
+  else if (unit === DatePart.MICROSECOND) {
+    const sign = n < 0 ? '-' : '';
+    const whole = Math.trunc(Math.abs(n) / 1_000_000);
+    return `INTERVAL '${sign}${whole}.${String(Math.abs(n) % 1_000_000).padStart(6, '0')}' SECOND`;
+  } else if (unit === DatePart.QUARTER || unit === DatePart.ISODOW || unit === DatePart.DOY) {
+    throw new Error(`A length of time is not counted in ${unit}`);
+  }
+  return `INTERVAL '${n}' ${unit}`;
+}
+
+export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+export function sqlOperationToString(operation: RelationalOperationElement, d: SqlDialect): string {
+  if (operation instanceof TableAliasColumn) {
+    return operation.tableAlias.name + '.' + operation.column.name;
+  }
+  if (operation instanceof WindowFunctionOperation) {
+    const fn = WINDOW_SQL_NAMES[operation.func];
+    const parts: string[] = [];
+    if (operation.element !== null && operation.element !== undefined) {
+      parts.push(sqlOperationToString(operation.element, d));
+    }
+    if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
+    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
+    const sql = fn + '(' + parts.join(', ') + ')';
+    return sql + over(operation.window, d, ' OVER ()');
+  }
+  if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.COUNT_DISTINCT) {
+    return 'COUNT(DISTINCT ' + sqlOperationToString(operation.element, d) + ')';
+  }
+  if (operation instanceof AggregateOperation && operation.operator === AggregateOperator.STRING_AGG) {
+    const sql = d.stringAgg(
+      sqlOperationToString(operation.element, d),
+      d.stringLiteral(operation.separator ?? ''),
+      operation.orderBy.map(s => ({ expression: sqlOperationToString(s.column, d), descending: s.direction === SortDirection.DESC, nullsFirst: s.nullsFirst })),
+      operation.window !== undefined,
+    );
+    return sql + over(operation.window, d);
+  }
+  if (operation instanceof AggregateOperation
+      && (operation.operator === AggregateOperator.PERCENTILE_CONT || operation.operator === AggregateOperator.PERCENTILE_DISC)) {
+    // ANSI's ordered-set aggregate: the fraction is the argument, and the values it is taken from are ordered in the group. A continuous
+    // percentile interpolates, so it takes the values as floating point
+    let values = sqlOperationToString(operation.element, d);
+    if (operation.operator === AggregateOperator.PERCENTILE_CONT) values = `CAST(${values} AS ${d.doubleType})`;
+    return `${operation.operator}(${operation.fraction}) WITHIN GROUP (ORDER BY ${values}${d.percentileOrdering(operation.fromLargest)})`;
+  }
+  if (operation instanceof AggregateOperation) {
+    const fn = AGGREGATE_SQL_NAMES[operation.operator] ?? operation.operator;
+    return fn + '(' + sqlOperationToString(operation.element, d) + ')' + over(operation.window, d);
+  }
+  if (operation instanceof ScalarFunctionOperation && operation.func === ScalarFunction.DAY_NAME) {
+    // the name of the day is spelled out, as there is no standard function for it
+    const whens = DAY_NAMES.map((name, i) => `WHEN ${i + 1} THEN '${name}'`).join(' ');
+    return `CASE ${d.isoDayOfWeek(sqlOperationToString(operation.element, d))} ${whens} END`;
+  }
+  if (operation instanceof ScalarFunctionOperation && VECTOR_METRICS.has(operation.func)) {
+    const [vector] = operation.extraArgs;
+    if (!(vector instanceof VectorValue)) throw new Error(`${operation.func} compares a vector column with a vector`);
+    return d.vectorDistance(operation.func, sqlOperationToString(operation.element, d), vector);
+  }
+  if (operation instanceof ScalarFunctionOperation) {
+    const fn = SCALAR_SQL_NAMES[operation.func]!;
+    const parts: string[] = [sqlOperationToString(operation.element, d)];
+    if (operation.secondArg !== undefined) parts.push(String(operation.secondArg));
+    parts.push(...operation.extraArgs.map(arg => extraArgSql(arg, d)));
+    const sql = fn + '(' + parts.join(', ') + ')';
+    return operation.cast ? 'CAST(' + sql + ' AS ' + operation.cast + ')' : sql;
+  }
+  if (operation instanceof DateExtractOperation) {
+    const element = sqlOperationToString(operation.element, d);
+    return operation.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : 'EXTRACT(' + operation.part + ' FROM ' + element + ')';
+  }
+  if (operation instanceof RecentDayOfWeekOperation) {
+    const date = 'CAST(' + sqlOperationToString(operation.element, d) + ' AS DATE)';
+    // the days back to that day of the week: 0 to 6 on or before the date, 1 to 7 before it
+    const back = `((${d.isoDayOfWeek(date)} - ${operation.day} + ${operation.inclusive ? 7 : 6}) % 7${operation.inclusive ? '' : ' + 1'})`;
+    return `(${date} - CAST(${back} AS INTEGER))`;
+  }
+  if (operation instanceof DateTruncOperation) {
+    return "CAST(DATE_TRUNC('" + operation.part.toLowerCase() + "', " + sqlOperationToString(operation.element, d) + ') AS DATE)';
+  }
+  if (operation instanceof DateArithmeticOperation) {
+    const op = operation.isAdd ? '+' : '-';
+    const moved = `${sqlOperationToString(operation.element, d)} ${op} ${intervalString(operation.n, operation.unit)}`;
+    // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
+    return columnType(operation.element).toUpperCase() === 'DATE' ? `CAST(${moved} AS DATE)` : moved;
+  }
+  if (operation instanceof DateDiffOperation) {
+    const other = operation.other instanceof RelationalOperationElement
+      ? sqlOperationToString(operation.other, d)
+      : operation.other instanceof DateOnly ? sqlFormatDate(operation.other) : sqlFormatDatetime(operation.other);
+    return d.dateDiff(operation.unit, sqlOperationToString(operation.element, d), other);
+  }
+  if (operation instanceof CountAllOperation) return 'COUNT(*)';
+  if (operation instanceof ConstantOperation) return selectedConstantString(operation, d);
+  if (operation instanceof RenderedSql) return operation.sql;
+  if (operation instanceof ConcatOperation) return operation.parts.map(part => operandString(part, d)).join(' || ');
+  if (operation instanceof IntervalOperation) { // the timestamps are typed, as a select list's constants are
+    return sqlOperationToString(operation.left, d) + ' - ' + sqlOperationToString(operation.right, d);
+  }
+  if (operation instanceof ArithmeticOperation) {
+    let left = operandString(operation.left, d);
+    let right = operandString(operation.right, d);
+    if (arithmeticNeedsParentheses(operation, operation.left, false)) left = '(' + left + ')';
+    if (arithmeticNeedsParentheses(operation, operation.right, true)) right = '(' + right + ')';
+    // a division is a double, but Postgres divides an integer by an integer as integers: 1 / 2 is 0
+    if (operation.operator === ArithmeticOperator.DIVIDE && operation.integerOperands) left = 'CAST(' + left + ' AS ' + d.doubleType + ')';
+    return left + ' ' + operation.operator + ' ' + right;
+  }
+  if (operation instanceof Alias) {
+    return sqlOperationToString(operation.element, d) + ' AS ' + d.quoteIdentifier(operation.name);
+  }
+  throw new TypeError('Unknown operation in sqlOperationToString: ' + operation.constructor.name);
+}
+
+/**
+ * Whether `child` must be parenthesised where it is an operand of `parent`.
+ *
+ * A logical operation nested in one with a different operator is parenthesised: OR inside AND would
+ * otherwise change meaning, and AND inside OR is easier to read. The same operator needs none, since
+ * AND and OR are associative, so a AND (b AND c) is a AND b AND c.
+ */
+export function needsParentheses(parent: LogicalOperation, child: RelationalOperationElement): boolean {
+  return child instanceof LogicalOperation && child.operator !== parent.operator;
+}
+
