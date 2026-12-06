@@ -11,7 +11,7 @@ import {
   DateConstantOperation,
   DateOnly,
   DateTimeConstantOperation,
-  FloatConstantOperation,
+  DoubleConstantOperation,
   IntegerConstantOperation,
   Interval,
   IntervalConstantOperation,
@@ -28,17 +28,17 @@ import './date-functions';
  * A `DateOnly` is a date, any other `Date` a timestamp and an `Interval` a length of time. It is named "Constant" unless `alias` gives it a name.
  */
 /**
- * A number that is a float, which a whole-number literal cannot say in JavaScript: `float(5)` is written `5.0`, where `5` is the integer 5,
- * as Python's `5.0` and `5` are: `f.price().times(float(2))`, `f.price().gt(float(250))`.
+ * A number that is a double, which a whole-number literal cannot say in JavaScript: `double(5)` is written `5.0`, where `5` is the integer 5,
+ * as Python's `5.0` and `5` are: `f.price().times(double(2))`, `f.price().gt(double(250))`.
  */
-export function float(value: number): FloatConstantOperation {
-  if (!Number.isFinite(value)) throw new TypeError('A float is a finite number');
-  return new FloatConstantOperation(value);
+export function double(value: number): DoubleConstantOperation {
+  if (!Number.isFinite(value)) throw new TypeError('A double is a finite number');
+  return new DoubleConstantOperation(value);
 }
 
 export function constant<N extends number>(value: N): number extends N
-  ? IntegerConstantOperation | FloatConstantOperation
-  : `${N}` extends `${bigint}` ? IntegerConstantOperation : FloatConstantOperation;
+  ? IntegerConstantOperation | DoubleConstantOperation
+  : `${N}` extends `${bigint}` ? IntegerConstantOperation : DoubleConstantOperation;
 export function constant(value: string): StringConstantOperation;
 export function constant(value: boolean): BooleanConstantOperation;
 export function constant(value: DateOnly): DateConstantOperation;
@@ -49,7 +49,7 @@ export function constant(value: boolean | number | string | Date | Interval): Co
 export function constant(value: boolean | number | string | Date | Interval): ConstantOperation {
   if (typeof value === 'boolean') return new BooleanConstantOperation(value);
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return Number.isInteger(value) ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
+    return Number.isInteger(value) ? new IntegerConstantOperation(value) : new DoubleConstantOperation(value);
   }
   if (typeof value === 'string') return new StringConstantOperation(value);
   if (value instanceof DateOnly) return new DateConstantOperation(value); // before Date: DateOnly is a Date

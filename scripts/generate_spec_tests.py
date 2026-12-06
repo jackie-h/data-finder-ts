@@ -186,8 +186,8 @@ class Translator:
         if isinstance(node, str):
             return js_str(node)
         if isinstance(node, float) and node.is_integer():   # 5.0 is a float and 5 an integer in Python, and in JavaScript they are the same number
-            self.used.add('float')
-            return f'float({int(node)})'
+            self.used.add('double')
+            return f'double({int(node)})'
         if isinstance(node, (int, float)):
             return repr(node)
         method = getattr(self, 'visit_' + node['kind'], None)
@@ -317,7 +317,7 @@ class Translator:
             return f'{left}.repeat({right})'
         if op in ARITHMETIC_METHODS:
             if isinstance(left_node, (int, float)) and not isinstance(left_node, bool):   # 100 - f.price(): a number is not an expression until it is a constant
-                if not left.startswith('float('):
+                if not left.startswith('double('):
                     left = f'constant({left})'
                     self.used.add('constant')
             return f'{left}.{ARITHMETIC_METHODS[op]}({right})'
@@ -334,7 +334,7 @@ class Translator:
             if name == 'constant' and isinstance(node['args'][0], dict) and node['args'][0]['kind'] == 'decimal':
                 return args[0]   # constant(Decimal("1.5")) is the decimal itself
             if name == 'constant' and isinstance(node['args'][0], float) and node['args'][0].is_integer():
-                return args[0]   # constant(5.0) is float(5)
+                return args[0]   # constant(5.0) is double(5)
             if name not in FREE_FUNCTIONS:
                 raise NotImplementedError(f'a call of {name}')
             self.used.add(FREE_FUNCTIONS[name])

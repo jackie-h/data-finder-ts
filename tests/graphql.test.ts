@@ -8,7 +8,7 @@ import * as http from 'node:http';
 import { startMockServer } from './graphql-mock-server';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { GraphQLEndpoint, GraphQLQuery, GraphQLField, GraphQLProcessingMilestone, GraphQLBusinessDateMilestone, GraphQLBiTemporalMilestone } from '../src/model/graphql_mapping';
-import { StringAttribute, IntegerAttribute, FloatAttribute } from '../src/datafinder/typed-attributes';
+import { StringAttribute, IntegerAttribute, DoubleAttribute } from '../src/datafinder/typed-attributes';
 import { registerRunner, clearRunner, convertInputsAndSelect } from '../src/datafinder/runner';
 import { NoOperation } from '../src/model/relational';
 
@@ -34,12 +34,12 @@ class AccountGraphQLFinder {
 class InstrumentGraphQLFinder {
   private readonly _query: GraphQLQuery;
   private readonly _symbol = new StringAttribute('Symbol', 'symbol', 'STRING', new Table('instruments', []));
-  private readonly _price = new FloatAttribute('Price', 'price', 'FLOAT', new Table('instruments', []));
+  private readonly _price = new DoubleAttribute('Price', 'price', 'FLOAT', new Table('instruments', []));
 
   constructor(query: GraphQLQuery) { this._query = query; }
 
   symbol(): StringAttribute { return this._symbol; }
-  price(): FloatAttribute { return this._price; }
+  price(): DoubleAttribute { return this._price; }
 
   findAll(businessDate: Date | null, processingTime: Date | null, displayColumns: Parameters<typeof convertInputsAndSelect>[2], filterOp = new NoOperation()) {
     return convertInputsAndSelect(businessDate, processingTime, displayColumns, this._query, filterOp);
@@ -49,12 +49,12 @@ class InstrumentGraphQLFinder {
 class TradeGraphQLFinder {
   private readonly _query: GraphQLQuery;
   private readonly _symbol = new StringAttribute('Symbol', 'symbol', 'STRING', new Table('trades', []));
-  private readonly _price = new FloatAttribute('Price', 'price', 'FLOAT', new Table('trades', []));
+  private readonly _price = new DoubleAttribute('Price', 'price', 'FLOAT', new Table('trades', []));
 
   constructor(query: GraphQLQuery) { this._query = query; }
 
   symbol(): StringAttribute { return this._symbol; }
-  price(): FloatAttribute { return this._price; }
+  price(): DoubleAttribute { return this._price; }
 
   findAll(businessDate: Date | null, processingTime: Date | null, displayColumns: Parameters<typeof convertInputsAndSelect>[2], filterOp = new NoOperation()) {
     return convertInputsAndSelect(businessDate, processingTime, displayColumns, this._query, filterOp);
@@ -66,14 +66,14 @@ class ContractualPositionGraphQLFinder {
   private readonly _businessDate = new StringAttribute('Business Date', 'businessDate', 'STRING', new Table('contractualPositions', []));
   private readonly _instrument = new StringAttribute('Instrument', 'instrument', 'STRING', new Table('contractualPositions', []));
   private readonly _counterparty = new IntegerAttribute('Counterparty', 'counterparty', 'INT', new Table('contractualPositions', []));
-  private readonly _quantity = new FloatAttribute('Quantity', 'quantity', 'FLOAT', new Table('contractualPositions', []));
+  private readonly _quantity = new DoubleAttribute('Quantity', 'quantity', 'FLOAT', new Table('contractualPositions', []));
 
   constructor(query: GraphQLQuery) { this._query = query; }
 
   businessDate(): StringAttribute { return this._businessDate; }
   instrument(): StringAttribute { return this._instrument; }
   counterparty(): IntegerAttribute { return this._counterparty; }
-  quantity(): FloatAttribute { return this._quantity; }
+  quantity(): DoubleAttribute { return this._quantity; }
 
   findAll(businessDate: Date | null, processingTime: Date | null, displayColumns: Parameters<typeof convertInputsAndSelect>[2], filterOp = new NoOperation()) {
     return convertInputsAndSelect(businessDate, processingTime, displayColumns, this._query, filterOp);

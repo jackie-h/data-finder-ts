@@ -5,7 +5,7 @@
  * sub-selects, and the stages of distinct, sort, limit and offset. It writes no SQL: `sql-generator` turns the query into the string.
  */
 import { Attribute, Comparand } from './attribute';
-import { RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias } from '../model/relational';
+import { RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias } from '../model/relational';
 import { BusinessDateAndProcessingTemporalColumns, BusinessDateRangeColumns, type ProcessingRangeColumns, MilestoningColumns, SingleBusinessDateColumn, SingleProcessingDatetimeColumn, AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { View, ViewDefinitionError } from '../model/view';
 import { DateAttribute, DateTimeAttribute } from './typed-attributes';
@@ -247,7 +247,7 @@ export function buildJoinFilterFromProperties(
     if (typeof value === 'boolean') constant = new BooleanConstantOperation(value);
     else if (value instanceof Decimal) constant = new DecimalConstantOperation(value);
     else if (value instanceof ConstantOperation) constant = value;   // `float(100)`, which JavaScript cannot tell from the integer 100
-    else if (typeof value === 'number') constant = Number.isInteger(value) ? new IntegerConstantOperation(value) : new FloatConstantOperation(value);
+    else if (typeof value === 'number') constant = Number.isInteger(value) ? new IntegerConstantOperation(value) : new DoubleConstantOperation(value);
     else if (value instanceof Date) constant = type.toUpperCase() === 'DATE' ? new DateConstantOperation(value) : new DateTimeConstantOperation(value);
     else constant = new StringConstantOperation(String(value));
     ops.push(new ComparisonOperation(col, ComparisonOperator.EQUAL, constant));
@@ -714,7 +714,7 @@ export function displayAlias(col: RelationalOperationElement | Attribute): strin
 
 export type ConstantClass = abstract new (...args: never[]) => ConstantOperation;
 export const CONSTANT_TYPES: [ConstantClass, string][] = [
-  [IntegerConstantOperation, 'BIGINT'], [FloatConstantOperation, 'DOUBLE'], [StringConstantOperation, 'VARCHAR'],
+  [IntegerConstantOperation, 'BIGINT'], [DoubleConstantOperation, 'DOUBLE'], [StringConstantOperation, 'VARCHAR'],
   [DateConstantOperation, 'DATE'], [DateTimeConstantOperation, 'TIMESTAMP'], [DecimalConstantOperation, 'DECIMAL'],
   [BooleanConstantOperation, 'BOOLEAN'], [IntervalConstantOperation, 'INTERVAL'],
   [CurrentDateOperation, 'DATE'], [CurrentTimestampOperation, 'TIMESTAMP'],

@@ -9,7 +9,7 @@ import {
   ComparisonOperation,
   ComparisonOperator,
   StringConstantOperation,
-  FloatConstantOperation,
+  DoubleConstantOperation,
   IntegerConstantOperation,
   DateConstantOperation,
   DateTimeConstantOperation,
@@ -245,9 +245,6 @@ export class DoubleAttribute extends NumericAttribute<DoubleAggregateOperation> 
 
 export interface DoubleAttribute extends NumericFunctions<DoubleFunctionOperation>, Arithmetic<'double'> {}
 applyMixins(DoubleAttribute, [NumericFunctions, Arithmetic]);
-
-export const FloatAttribute = DoubleAttribute;
-export type FloatAttribute = DoubleAttribute;
 
 export class DecimalAttribute extends NumericAttribute<DecimalAggregateOperation> {
   numberKind(): 'decimal' { return 'decimal'; }
