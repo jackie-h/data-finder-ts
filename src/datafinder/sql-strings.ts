@@ -409,7 +409,7 @@ export function joinString(join: JoinOperation, d: SqlDialect): string {
 /**
  * A query as SQL. The query is resolved: its columns, filter, grouping, having and sorts are expressions whose columns are `TableAliasColumn`s
  * (each read under the alias of its table), its `table` and the targets of its `joins` are aliases, and a relation that is not a table has been
- * written (`WrittenRelation`). `SQLQueryGenerator` resolves a query that a finder asked for into such a query.
+ * planned the same way. `planQuery` (in `sql-planner`) resolves a query that a finder asked for into such a query.
  */
 export function queryToString(query: QuerySpecification, d: SqlDialect): string {
   if (query.table !== undefined && !(query.table instanceof TableAlias)) throw new TypeError('A resolved query reads from an alias');
