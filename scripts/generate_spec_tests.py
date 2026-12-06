@@ -208,9 +208,10 @@ class Translator:
         return f"v{node['id']}"
 
     def value(self, node) -> str:
-        """A value given to a method (a list to test membership of, a filter of a navigation): a Decimal is the number it is, as the value of a column is."""
+        """A value given to a method (a list to test membership of, a filter of a navigation): a Decimal is the decimal it is, from its digits."""
         if isinstance(node, dict) and node['kind'] == 'decimal':
-            return str(decimal.Decimal(node['value']))
+            self.model_used.add('Decimal')
+            return f"new Decimal('{node['value']}')"
         return self.expr(node)
 
     def visit_list(self, node) -> str:
@@ -258,8 +259,8 @@ class Translator:
         return 'new Date(Date.UTC(' + ', '.join(str(p) for p in parts) + '))'
 
     def visit_decimal(self, node) -> str:
-        self.model_used.add('DecimalConstantOperation')
-        return f"new DecimalConstantOperation({decimal.Decimal(node['value'])})"
+        self.model_used.update(['Decimal', 'DecimalConstantOperation'])
+        return f"new DecimalConstantOperation(new Decimal('{node['value']}'))"
 
     def visit_enum(self, node) -> str:
         assert node['type'] == 'DayOfWeek', node

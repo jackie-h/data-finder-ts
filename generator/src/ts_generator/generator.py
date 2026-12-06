@@ -116,7 +116,9 @@ def condition_code(op, self_join: bool = False) -> str:
             return f"new {type(node).__name__}({code(node.element)})"
         if isinstance(node, (StringConstantOperation,)):
             return f"new StringConstantOperation({js_string(node.value)})"
-        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation, DecimalConstantOperation)):
+        if isinstance(node, DecimalConstantOperation):   # from its digits, as text
+            return f"new DecimalConstantOperation(new Decimal('{node.value:f}'))"
+        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation)):
             return f"new {type(node).__name__}({node.value})"
         raise ValueError(f"A join condition cannot be generated from {node!r}")
 
@@ -197,7 +199,9 @@ class _QueryCode:
             return f"new StringConstantOperation({js_string(node.value)})"
         if isinstance(node, BooleanConstantOperation):
             return f"new BooleanConstantOperation({'true' if node.value else 'false'})"
-        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation, DecimalConstantOperation)):
+        if isinstance(node, DecimalConstantOperation):   # from its digits, as text
+            return f"new DecimalConstantOperation(new Decimal('{node.value:f}'))"
+        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation)):
             return f"new {type(node).__name__}({node.value})"
         raise ValueError(f"A query cannot be generated from {node!r}")
 
@@ -499,7 +503,7 @@ def embedded_classes(rcm: _ClassView) -> list[EmbeddedClass]:
 
 
 _FILTER_TS_TYPES = {
-    'String': 'string', 'Integer': 'number', 'Float': 'number', 'Double': 'number', 'Decimal': 'number',
+    'String': 'string', 'Integer': 'number', 'Float': 'number', 'Double': 'number', 'Decimal': "number | import('@model/relational').Decimal",
     'Boolean': 'boolean', 'Date': 'Date', 'DateTime': 'Date',
 }
 
@@ -719,7 +723,7 @@ def generate(mapping: Mapping, output_directory: str):
             f.write(
                 "import {\n  AggregateOperation, AggregateOperator, Alias, ArithmeticOperation, ArithmeticOperator, BooleanConstantOperation,\n"
                 "  CaseOperation, Column, ComparisonOperation, ComparisonOperator, ConcatOperation, CountAllOperation,\n"
-                "  DecimalConstantOperation, FloatConstantOperation, InOperation, IntegerConstantOperation, IsNotNullOperation,\n"
+                "  Decimal, DecimalConstantOperation, FloatConstantOperation, InOperation, IntegerConstantOperation, IsNotNullOperation,\n"
                 "  IsNullOperation, JoinKind, LogicalOperation, LogicalOperator, NoOperation, NotInOperation, NotOperation,\n"
                 "  JoinOperation, MilestoningScheme, QuerySpecification, ScalarFunction, ScalarFunctionOperation, StringConstantOperation, Table, TableAlias,\n"
                 "  UnionOperation,\n} from '@model/relational';\n"

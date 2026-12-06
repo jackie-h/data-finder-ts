@@ -26,10 +26,11 @@ import {
   WindowFunction,
   WindowFunctionOperation,
   WindowSpecification,
+  Decimal,
 } from '../model/relational';
 
 /** A value an attribute can be compared with in `isIn` / `isNotIn`. */
-export type AttributeValue = string | number | boolean | Date | Interval;
+export type AttributeValue = string | number | boolean | Date | Interval | Decimal;
 
 /** What a column can be compared with besides a value: another column, or an expression. */
 export type Comparand = Attribute | RelationalOperationElement;
