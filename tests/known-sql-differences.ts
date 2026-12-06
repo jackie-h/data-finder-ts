@@ -15,7 +15,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
     "company > string_is_not_in",
   ],
   'float-constant-text': [
-    "tpch_bih_partsupp > R4",
   ],
   'join-condition-order': [
     "joins_through_tables_employee > a_date_before_any_row_of_the_table_on_the_way_finds_no_country",
