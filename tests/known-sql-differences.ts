@@ -10,9 +10,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'step-expression-inlined': [
     "tpch_bih_partsupp > R4",
   ],
-  'integer-division': [
-    "orgchart > division_of_an_integer_is_a_double",
-  ],
   'step-filter-in-subquery': [
     "tpch_bih_partsupp > Q20",
   ],
