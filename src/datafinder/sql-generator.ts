@@ -4,8 +4,8 @@ import { milestoningColumnsOf } from '../model/milestoning';
 import { View } from '../model/view';
 import { BooleanAttribute } from './typed-attributes';
 import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
-import { TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
-import { queryToString, relationString, joinString, JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
+import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
+import { queryToString, JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
 
 /** The key of the join that a node has for what the query reads outside its WHERE, where the node is joined twice. */
 class ProjectionJoin {
@@ -554,7 +554,8 @@ class SQLQueryGenerator {
     }
     if (op instanceof RelationExistsOperation) {
       const inner = this._tableAliasForTable(op.relation);
-      return new RenderedSql('EXISTS (SELECT 1 FROM ' + relationString(this._plannedAlias(inner), this._dialect) + ' AS ' + inner.name + ' WHERE ' + this.buildFilter(op.condition) + ')');
+      const relation = this._plannedAlias(inner);
+      return new RelationExistsOperation(relation, this._condition(op.condition));
     }
     if (op instanceof InOperation) return new InOperation(this._condition(op.element), op.values);
     if (op instanceof NotInOperation) {
@@ -599,7 +600,7 @@ class SQLQueryGenerator {
     if (op instanceof AggregateOperation && op.window === undefined) {
       const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, steps);
-      if ([...steps.values()].some(step => step.many)) return new RenderedSql(this._correlatedSubquery(op, [...steps.values()]));
+      if ([...steps.values()].some(step => step.many)) return this._correlatedSubquery(op, [...steps.values()]) as unknown as RelationalOperationElement;   // a query of one column is the value of the aggregate
       return op;
     }
     if (op instanceof ArithmeticOperation) {
@@ -612,10 +613,11 @@ class SQLQueryGenerator {
   }
 
   /**
-   * `(SELECT <aggregate> FROM <the to-many step> WHERE <its join to the row> AND <its filter and dates>)`: the steps the aggregate reads
-   * below the first are joined in the subquery, each as it is joined in the query.
+   * `SELECT <aggregate> FROM <the to-many step> WHERE <its join to the row> AND <its filter and dates>`, a query of one column, which is the
+   * value of the aggregate where it is read: the steps the aggregate reads below the first are joined in the subquery, each as it is joined
+   * in the query.
    */
-  private _correlatedSubquery(aggregate: AggregateOperation, reached: JoinTreeNodeOperation[]): string {
+  private _correlatedSubquery(aggregate: AggregateOperation, reached: JoinTreeNodeOperation[]): QuerySpecification {
     const steps = new Set<JoinTreeNodeOperation>();
     for (const reachedNode of reached) {
       for (const node of reachedNode.ancestors(true)) steps.add(node);
@@ -630,14 +632,16 @@ class SQLQueryGenerator {
     const ordered = [...steps].sort((a, b) => depth(a) - depth(b));
     const outer = this._correlated;
     this._correlated = new Map([...outer, ...ordered.map(node => [node, new CorrelatedStep(node)] as const)]);
+    let value: RelationalOperationElement, first: TableAlias, conditions: Operation | null;
+    const joins: JoinOperation[] = [];
     try {
-      const value = sqlOperationToString(this._rewriteOperation(aggregate), this._dialect);
-      const first = this._tableAliasForTable(top.join.target, this._correlated.get(top));
-      const conditions = [this.buildFilter(this._sided(top.join.operation, top))];
-      if (top.join.filter !== undefined) conditions.push(this.buildFilter(top.join.filter));   // what the step was filtered by
+      value = this._rewriteOperation(aggregate);
+      first = this._tableAliasForTable(top.join.target, this._correlated.get(top));
+      const parts = [this._condition(this._sided(top.join.operation, top))];
+      if (top.join.filter !== undefined) parts.push(this._condition(top.join.filter));   // what the step was filtered by
       const topFilter = this._joinFilters.get(top);
-      if (topFilter !== undefined) conditions.push(this.buildFilter(topFilter));
-      const joins: JoinOperation[] = [];
+      if (topFilter !== undefined) parts.push(this._condition(topFilter));
+      conditions = andAll(parts.filter(part => !(part instanceof NoOperation)) as Operation[]);
       for (const node of ordered.slice(1)) {
         const target = this._tableAliasForTable(node.join.target, this._correlated.get(node));
         const condition = this._condition(this._sided(node.join.operation, node));
@@ -645,10 +649,12 @@ class SQLQueryGenerator {
         const filter = filters.length === 0 ? undefined : filters.map(f => this._condition(f)).reduce((l, r) => new LogicalOperation(l, LogicalOperator.AND, r));
         joins.push(new JoinOperation(node.join.name, target, condition, node.join.kind, filter));
       }
-      return `(SELECT ${value} FROM ${relationString(this._plannedAlias(first), this._dialect)} AS ${first.name}${joins.map(j => this._joinSql(j)).join('')} WHERE ${conditions.join(' AND ')})`;
     } finally {
       this._correlated = outer;
     }
+    const planned = this._plannedAlias(first);
+    return new QuerySpecification([value], conditions ?? new NoOperation(), [], planned, new Map(), false, undefined, new Map(),
+      joins.map(j => new JoinOperation(j.name, this._plannedAlias(j.target as TableAlias), j.operation, j.kind, j.filter)));
   }
 
   /** The alias a relation is read under: one per join node, and one per table (by its qualified name) outside a join. */
@@ -668,10 +674,6 @@ class SQLQueryGenerator {
   /** Whether a NOT IN also matches the rows with no value: a nullable column, as NULL NOT IN (...) is not true in SQL. */
   private _matchesNulls(op: NotInOperation): boolean {
     return op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable;
-  }
-
-  private _joinSql(j: JoinOperation): string {
-    return joinString(new JoinOperation(j.name, this._plannedAlias(j.target as TableAlias), j.operation, j.kind, j.filter), this._dialect);
   }
 
   buildQueryString(): string {

@@ -3,9 +3,9 @@
  * functions, and an expression written out.
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
-import { Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
+import { RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect, sortSuffix } from './dialect';
-import { TableAliasColumn, RenderedSql, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
+import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
 
 export const JOIN_WORDS: Record<JoinKind, string> = {
   [JoinKind.INNER]: 'INNER', [JoinKind.LEFT]: 'LEFT OUTER', [JoinKind.RIGHT]: 'RIGHT OUTER', [JoinKind.FULL]: 'FULL OUTER',
@@ -233,6 +233,10 @@ export function sqlConditionToString(op: RelationalOperationElement, d: SqlDiale
     return sql;
   }
   if (op instanceof ConstantOperation) return constantValueString(op, d);
+  if (op instanceof RelationExistsOperation) {
+    if (!(op.relation instanceof TableAlias)) throw new TypeError('An EXISTS is written once the relation it reads is an alias');
+    return 'EXISTS (SELECT 1 FROM ' + relationString(op.relation, d) + ' AS ' + op.relation.name + ' WHERE ' + sqlConditionToString(op.condition, d) + ')';
+  }
   if (isCondition(op)) throw new TypeError('A condition is written once its columns and joins are resolved: ' + op.constructor.name);
   return sqlOperationToString(op, d);   // a column or an expression: written as in a select list
 }
@@ -330,7 +334,11 @@ export function sqlOperationToString(operation: RelationalOperationElement, d: S
   }
   if (operation instanceof CountAllOperation) return 'COUNT(*)';
   if (operation instanceof ConstantOperation) return selectedConstantString(operation, d);
-  if (operation instanceof RenderedSql) return operation.sql;
+  if ((operation as unknown) instanceof QuerySpecification) {   // a query of one column is a value: the scalar subquery of an aggregate
+    const query = operation as unknown as QuerySpecification;
+    if (query.columns.length !== 1) throw new Error('A query is a value when it has one column');
+    return '(' + queryToString(query, d) + ')';
+  }
   if (operation instanceof CaseOperation) return caseString(operation, d);
   if (isCondition(operation)) return sqlConditionToString(operation, d);   // a condition in an expression, or selected as a column
   if (operation instanceof ConcatOperation) return operation.parts.map(part => operandString(part, d)).join(' || ');
