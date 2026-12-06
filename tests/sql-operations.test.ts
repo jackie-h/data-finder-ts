@@ -420,7 +420,7 @@ describe('DateTimeAttribute extract and arithmetic (SQL)', () => {
     const { TradeFinder } = await import('./generated_examples/finance/TradeFinder');
     const tf = new TradeFinder();
     const sql = tf.findAll(null, null, [tf.validFrom().diffHours(new Date('2024-01-01'))]).toSql('duckdb');
-    expect(sql).toContain("DATE_TRUNC('hour', CAST('2024-01-01 00:00:00' AS TIMESTAMP))");
+    expect(sql).toContain("DATE_TRUNC('HOUR', CAST('2024-01-01 00:00:00' AS TIMESTAMP))");
     expect(sql).not.toContain('DATE_DIFF');
   });
 });

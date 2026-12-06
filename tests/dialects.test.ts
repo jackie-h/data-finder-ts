@@ -67,7 +67,8 @@ describe('null order', () => {
     // a missing value is the smallest value: first when ascending and last when descending
     for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
       expect(sql(dialect, name, [name.ascending()]), dialect).toMatch(/ORDER BY t0\.name ASC NULLS FIRST$/);
-      expect(sql(dialect, name, [name.descending()]), dialect).toMatch(/ORDER BY t0\.name DESC NULLS LAST$/);
+      // DuckDB puts a missing value last, so sqlglot leaves the NULLS LAST of a descending sort out
+      expect(sql(dialect, name, [name.descending()]), dialect).toMatch(dialect === 'duckdb' ? /ORDER BY t0\.name DESC$/ : /ORDER BY t0\.name DESC NULLS LAST$/);
     }
   });
 
@@ -113,7 +114,7 @@ describe('what differs', () => {
 
   it('string aggregate', () => {
     expect(sql('postgres', name.join(', ', [name.ascending()]))).toContain("STRING_AGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
-    expect(sql('duckdb', name.join(', ', [name.ascending()]))).toContain("STRING_AGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
+    expect(sql('duckdb', name.join(', ', [name.ascending()]))).toContain("LISTAGG(t0.name, ', ' ORDER BY t0.name ASC NULLS FIRST)");
     expect(sql('databricks', name.join(', ', [name.ascending()]))).toContain("COLLECT_LIST(CASE WHEN t0.name IS NOT NULL THEN STRUCT(t0.name AS v, t0.name AS k0) END)");
     expect(sql('databricks', name.join(', '))).toContain("ARRAY_JOIN(COLLECT_LIST(t0.name), ', ')");
     expect(sql('databricks', name.join('|'))).toContain("ARRAY_JOIN(COLLECT_LIST(t0.name), '|')");

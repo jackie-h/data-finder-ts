@@ -11,6 +11,7 @@ import { DuckDBConnection } from '@duckdb/node-api';
 import type { FinderResult, ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
+import { isKnownSqlDifference } from './known-sql-differences';
 
 let _specsDir: string | undefined;
 
@@ -128,12 +129,6 @@ function recordSql(result: FinderResult | ViewResult): void {
   appendFileSync(path.join(dir, `${process.pid}.jsonl`), JSON.stringify(line) + '\n');
 }
 
-/** The SQL of the DuckDB package is written by sqlglot, which puts a space after each comma; the finder writes none between select columns. */
-const sameSql = (sql: string): string => sql.replace(/, /g, ',');
-
-/** Whether the whole SQL of a spec is compared: the DuckDB SQL of Python's engine is spelled as sqlglot writes it, which the dialect does not yet. */
-const WHOLE_SQL = process.env.WHOLE_SQL !== undefined;
-
 /** Equivalent of TestExpectation.run: SQL fragments, then column names, then values. */
 export async function runExpectation(
   result: FinderResult | ViewResult,
@@ -144,8 +139,14 @@ export async function runExpectation(
   if (backend === 'duckdb') {
     recordSql(result);
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
-    const sql = result.toSql('duckdb').trim();
-    if (WHOLE_SQL && expected.sql !== undefined && sameSql(sql) !== sameSql(expected.sql)) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
+    // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
+    const sql = result.toSql('duckdb').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+    if (expected.sql !== undefined) {
+      const same = sql === expected.sql.trim();
+      const name = expect.getState().currentTestName;
+      if (!same && !isKnownSqlDifference(name)) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
+      if (same && isKnownSqlDifference(name)) throw new Error(`The SQL is now the expected one: take '${name}' off KNOWN_SQL_DIFFERENCES`);
+    }
     if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }

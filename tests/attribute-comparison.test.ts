@@ -83,8 +83,8 @@ describe('a date difference with a column', () => {
     it(`${method} between two timestamps`, () => {
       const { left: start, right: end } = kinds.datetime;
       expect(toSql(null, null, [start[method](end)], table(), new NoOperation(), [], [], undefined, null, false, undefined, undefined, 'duckdb'))
-        .toContain(`CAST(EXTRACT(EPOCH FROM (DATE_TRUNC('${unit}', CAST(t0.V AS TIMESTAMP)) - `
-          + `DATE_TRUNC('${unit}', CAST(t0.U AS TIMESTAMP)))) / ${{ hour: 3600, minute: 60, second: 1 }[unit]} AS BIGINT)`);
+        .toContain(`CAST(EXTRACT(EPOCH FROM (DATE_TRUNC('${unit.toUpperCase()}', CAST(t0.V AS TIMESTAMP)) - `
+          + `DATE_TRUNC('${unit.toUpperCase()}', CAST(t0.U AS TIMESTAMP)))) / ${{ hour: 3600, minute: 60, second: 1 }[unit]} AS BIGINT)`);
     });
   }
 

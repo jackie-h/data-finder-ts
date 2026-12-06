@@ -33,7 +33,7 @@ describe('a vector attribute', () => {
   it('is written for each database', () => {
     const distance = embedding.cosineDistance([1, 0.2, 0]);
     expect(sql('postgres', distance as never)).toContain('COSINE_DISTANCE(t0.embedding, CAST(ARRAY[1.0, 0.2, 0.0] AS VECTOR(3)))');
-    expect(sql('duckdb', distance as never)).toContain('CAST(ARRAY_COSINE_DISTANCE(t0.embedding, CAST(ARRAY[1.0, 0.2, 0.0] AS FLOAT[3])) AS DOUBLE)');
+    expect(sql('duckdb', distance as never)).toContain('CAST(ARRAY_COSINE_DISTANCE(t0.embedding, CAST([1.0, 0.2, 0.0] AS FLOAT[3])) AS DOUBLE)');
     const databricks = sql('databricks', embedding.l2Distance([1, 2, 3]) as never);
     expect(databricks).toContain('SQRT(AGGREGATE(ZIP_WITH(t0.embedding, CAST(ARRAY(1.0, 2.0, 3.0) AS ARRAY<FLOAT>)');
     expect(databricks).not.toMatch(/L2_DISTANCE|VECTOR/);

@@ -1,6 +1,7 @@
 /**
  * The SQL a query is written in. The generator writes Postgres by default; a dialect says where another database
- * differs, so the same query can be sent to DuckDB or Databricks.
+ * differs, so the same query can be sent to DuckDB or Databricks: by translating the Postgres (`translate`, DuckDB), or by the hooks below, which
+ * the generator calls as it writes (Databricks).
  *
  * Only what differs is here. Everything the databases share (joins, CASE, window functions, COUNT(DISTINCT), LIKE ...
  * ESCAPE, `||`, typed date literals, `INTERVAL '7' DAY`, ...) is written once by the generator.
@@ -18,6 +19,12 @@ export interface StringAggKey {
 
 export interface SqlDialect {
   readonly name: DialectName;
+
+  /**
+   * A dialect that is Postgres written again: the generator writes Postgres and this gives the SQL of the database, as Python's
+   * `sql_for_dialect` does with sqlglot. A dialect without it is written by the generator itself, through the hooks below.
+   */
+  translate?(postgresSql: string): string;
 
   /** A name as an identifier, used for the names of the result's columns. */
   quoteIdentifier(name: string): string;
