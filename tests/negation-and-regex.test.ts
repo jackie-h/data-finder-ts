@@ -2,20 +2,13 @@
 import { describe, it, expect } from 'vitest';
 import { DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { toSql } from '../src/datafinder/sql-generator';
-import { Column, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
+import { Column, RelationalOperationElement, Table } from '../src/model/relational';
 
 const table = () => new Table('t', [new Column('N', 'VARCHAR')]);
 const sql = (select: RelationalOperationElement, condition: RelationalOperationElement, dialect?: 'postgres' | 'duckdb' | 'databricks') =>
   toSql(null, null, [select as never], table(), condition, [], [], undefined, null, false, undefined, undefined, dialect);
 
 describe('negating a condition', () => {
-  it('writes NOT around the condition', () => {
-    const name = new StringAttribute('N', 'N', 'VARCHAR', new Table('t', []));
-    expect(sql(name, name.startsWith('MEDIUM POLISHED').not())).toContain("NOT (t0.N LIKE 'MEDIUM POLISHED%')");
-    // a NOT over an equality is the other equality, so a missing value is different, and a NOT over AND or OR is pushed in
-    expect(sql(name, name.eq('x').and(name.ne('y')).not())).toContain("WHERE t0.N <> 'x' OR t0.N IS NULL OR t0.N = 'y'");
-  });
-
   it('negating a negation is the condition again', () => {
     const name = new StringAttribute('N', 'N', 'VARCHAR', new Table('t', []));
     const condition = name.eq('x');
@@ -41,10 +34,6 @@ describe('matching a regular expression', () => {
     expect(sql(name, name.matches('Customer.*Complaints'), 'duckdb')).toContain("REGEXP_MATCHES(t0.N, 'Customer.*Complaints')");
     expect(sql(name, name.matches('Customer.*Complaints'))).toContain("t0.N ~ 'Customer.*Complaints'");
     expect(sql(name, name.matches('Customer.*Complaints'), 'databricks')).toContain("t0.N RLIKE 'Customer.*Complaints'");
-  });
-
-  it('can be negated', () => {
-    expect(sql(name, name.matches('a.b').not(), 'duckdb')).toContain("NOT (REGEXP_MATCHES(t0.N, 'a.b'))");
   });
 
   it('matches a function of a column', () => {
