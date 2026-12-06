@@ -5,7 +5,6 @@
  */
 export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'order-by-alias': [
-    "companies_missing_category > a_sort_by_something_that_is_not_a_column_says_where_a_missing_value_goes",
   ],
   'decimal-constants': [
   ],

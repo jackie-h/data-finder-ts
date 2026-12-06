@@ -25,9 +25,9 @@ describe('the SQL', () => {
     expect(sql.endsWith('ORDER BY UPPER(t0.category) DESC NULLS LAST')).toBe(true);
   });
 
-  it('an alias sorts by the column it names', () => {
+  it('an alias sorts by the name it gives the column, as Python writes it', () => {
     const sql = toSql(null, null, [n.sum().alias('Total')], table, new NoOperation(), [n.sum().alias('Total').ascending()]);
-    expect(sql.endsWith('ORDER BY SUM(t0.id) ASC NULLS FIRST')).toBe(true);
+    expect(sql.endsWith('ORDER BY "Total" ASC NULLS FIRST')).toBe(true);
   });
 });
 

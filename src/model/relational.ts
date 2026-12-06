@@ -1045,11 +1045,11 @@ export class Alias extends RelationalOperationElement implements Aliasable, Sort
 
   alias(name: string): Alias { return new Alias(this.element, name); }
 
-  /** Sorts by the column the alias names. */
-  ascending(options?: SortOptions): SortOperation { return new SortOperation(this.element, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
+  /** Sorts by the column the alias names: by that name, as the SQL says it. */
+  ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
 
   /** Sorts by the column the alias names. */
-  descending(options?: SortOptions): SortOperation { return new SortOperation(this.element, SortDirection.DESC, nullsFirst(SortDirection.DESC, options?.nulls)); }
+  descending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.DESC, nullsFirst(SortDirection.DESC, options?.nulls)); }
 }
 
 /** `CASE WHEN condition THEN then ELSE fallback END`; without a `fallback` the value is NULL. */
