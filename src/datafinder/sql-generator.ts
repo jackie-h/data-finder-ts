@@ -880,24 +880,17 @@ function filterSubSelect(
     }
     return step;
   };
-  const reroot = (op: RelationalOperationElement): RelationalOperationElement => {
-    if (op instanceof Attribute || op instanceof ColumnWithJoin) {
-      const column = op instanceof Attribute ? op.column() : op.column;
-      const parent = op instanceof Attribute ? op.parent() : op.parent;
-      if (parent === node) return own(column);
-      if (parent === undefined || !isBelow(parent, node)) {
-        throw new Error(`A filter of a step that reads through another step reads only that step and the steps below it, not ${column.name}`);
-      }
-      return new ColumnWithJoin(column, stepOf(parent));
+  const rerootColumn = (op: unknown): unknown => {
+    if (!(op instanceof Attribute || op instanceof ColumnWithJoin)) return undefined;
+    const column = op instanceof Attribute ? op.column() : op.column;
+    const parent = op instanceof Attribute ? op.parent() : op.parent;
+    if (parent === node) return own(column);
+    if (parent === undefined || !isBelow(parent, node)) {
+      throw new Error(`A filter of a step that reads through another step reads only that step and the steps below it, not ${column.name}`);
     }
-    if (op instanceof Column || op instanceof Relation) return op;
-    const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
-    for (const [name, value] of Object.entries(op)) {
-      if (value instanceof RelationalOperationElement) copied[name] = reroot(value);
-      else if (Array.isArray(value)) copied[name] = value.map(each => (each instanceof RelationalOperationElement ? reroot(each) : each));
-    }
-    return copied as unknown as RelationalOperationElement;
+    return new ColumnWithJoin(column, stepOf(parent));
   };
+  const reroot = (op: RelationalOperationElement): RelationalOperationElement => mapOperation(op, rerootColumn);
 
   // what the query reads of the other steps' filters, as well as of its own columns, is read through this step too
   const read = [...expressions, ...joinedNodes.filter(other => other !== node).map(other => other.join.filter)];
@@ -965,29 +958,53 @@ const isAggregateOfAggregate = (op: unknown): op is AggregateOperation =>
  * partitioned and ordered by are expressions too), and not a column, a relation or a value.
  */
 const isTreeNode = (op: unknown): op is RelationalOperationElement | SortOperation | WindowSpecification =>
-  (op instanceof RelationalOperationElement && !(op instanceof Column || op instanceof Relation || op instanceof Attribute || op instanceof ColumnWithJoin))
+  (op instanceof RelationalOperationElement
+    && !(op instanceof Column || op instanceof Relation || op instanceof Attribute || op instanceof ColumnWithJoin
+      || op instanceof TableAliasColumn || op instanceof RenderedSql))
   || op instanceof SortOperation || op instanceof WindowSpecification;
 
-/** A copy of `op` with `change` made to each part of it that is a node of the tree (a part that is a list, to each of its nodes). */
-function copyOf<T extends RelationalOperationElement | SortOperation | WindowSpecification>(op: T, change: (part: any) => any): T {
-  const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
-  for (const [name, value] of Object.entries(op)) {
-    if (isTreeNode(value)) copied[name] = change(value);
-    else if (Array.isArray(value)) copied[name] = value.map(each => (isTreeNode(each) ? change(each) : each));
+/** Whether `op` is a part an expression can be made of: an expression (a column too), a sort, or a window. */
+const isOperationPart = (op: unknown): op is RelationalOperationElement | SortOperation | WindowSpecification =>
+  op instanceof RelationalOperationElement || op instanceof Attribute || op instanceof SortOperation || op instanceof WindowSpecification;
+
+/** The expressions an expression is made of: its operands, its sorts, and the partition and order of its window; none for a column, a relation or a constant. */
+function* operationParts(op: unknown): Generator<RelationalOperationElement | SortOperation | WindowSpecification> {
+  if (!isTreeNode(op)) return;
+  for (const value of Object.values(op)) {
+    if (isOperationPart(value)) yield value;
+    else if (Array.isArray(value)) for (const each of value) if (isOperationPart(each)) yield each;
   }
-  return copied as unknown as T;
 }
 
-/** The aggregates of an aggregate in `op`. */
+/**
+ * `op` with each expression in it replaced as `replace` says: it returns the expression that takes the place of the one it is given, or
+ * undefined to keep that one and look at what it is made of. An expression none of whose parts changed is returned as it is.
+ */
+function mapOperation<T>(op: T, replace: (op: any) => unknown): T {
+  const replaced = replace(op);
+  if (replaced !== undefined) return replaced as T;
+  if (!isTreeNode(op)) return op;
+  let copied: Record<string, unknown> | undefined;
+  for (const [name, value] of Object.entries(op)) {
+    let changed: unknown = value;
+    if (isOperationPart(value)) {
+      changed = mapOperation(value, replace);
+    } else if (Array.isArray(value)) {
+      const items = value.map(each => (isOperationPart(each) ? mapOperation(each, replace) : each));
+      if (items.some((item, k) => item !== value[k])) changed = items;
+    }
+    if (changed !== value) {
+      copied ??= Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
+      copied[name] = changed;
+    }
+  }
+  return (copied ?? op) as T;
+}
+
+/** The aggregates in `op` of an aggregate. */
 function aggregatesOfAggregates(op: unknown): AggregateOperation[] {
   if (isAggregateOfAggregate(op)) return [op];
-  if (!isTreeNode(op)) return [];
-  const found: AggregateOperation[] = [];
-  for (const value of Object.values(op)) {
-    if (isTreeNode(value)) found.push(...aggregatesOfAggregates(value));
-    else if (Array.isArray(value)) for (const each of value) found.push(...aggregatesOfAggregates(each));
-  }
-  return found;
+  return [...operationParts(op)].flatMap(part => aggregatesOfAggregates(part));
 }
 
 /**
@@ -1030,14 +1047,15 @@ class PerRootAggregates {
   /** `op` with each aggregate of an aggregate reading the inner one as a column of the step to its query. */
   rewrite<T>(op: T): T {
     if (this.alias === undefined) return op;
-    if (isAggregateOfAggregate(op)) {
-      const inner = op.element as AggregateOperation;
-      const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as { element: RelationalOperationElement };
-      copied.element = new ColumnWithJoin(this.alias.column(this.names.get(aggregateKey(inner))!, columnType(inner)), this.node);
-      return copied as unknown as T;
-    }
-    if (!isTreeNode(op)) return op;
-    return copyOf(op, part => this.rewrite(part)) as unknown as T;
+    return mapOperation(op, part => this.readInner(part));
+  }
+
+  private readInner(op: unknown): unknown {
+    if (!isAggregateOfAggregate(op)) return undefined;
+    const inner = op.element as AggregateOperation;
+    const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as { element: RelationalOperationElement };
+    copied.element = new ColumnWithJoin(this.alias!.column(this.names.get(aggregateKey(inner))!, columnType(inner)), this.node);
+    return copied;
   }
 }
 
@@ -1596,63 +1614,20 @@ class SQLQueryGenerator {
     return op.optional;
   }
 
-  private _rewriteWindowSpec(window: WindowSpecification): WindowSpecification {
-    const partitionBy = window.partitionBy.map(p => this._rewriteOperation(p));
-    const orderBy = window.orderBy.map(s => new SortOperation(this._rewriteOperation(s.column) as ColumnWithJoin, s.direction, s.nullsFirst));
-    return new WindowSpecification(partitionBy, orderBy);
+  private _rewriteOperation<T extends RelationalOperationElement | SortOperation | WindowSpecification>(op: T): T {
+    return mapOperation(op, part => this._rewritten(part));
   }
 
-  private _rewriteOperation(op: RelationalOperationElement): RelationalOperationElement {
+  /** What takes the place of a column, a CASE or a condition in a SELECT or a WHERE; undefined for any other expression, which is rewritten by what it is made of. */
+  private _rewritten(op: unknown): RelationalOperationElement | undefined {
     if (op instanceof Attribute || op instanceof ColumnWithJoin) {
       const { column, parent } = this._resolve(op);
       return new TableAliasColumn(column, this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(parent)));
     }
-    if (op instanceof Column) {
-      const ta = this._tableAliasForTable(op.ownerRelation);
-      return new TableAliasColumn(op, ta);
-    }
-    if (op instanceof AggregateOperation) {
-      return new AggregateOperation(
-        this._rewriteOperation(op.element), op.operator, op.displayName,
-        op.window ? this._rewriteWindowSpec(op.window) : undefined,
-        op.separator, op.orderBy.map(s => new SortOperation(this._rewriteOperation(s.column), s.direction, s.nullsFirst)),
-        op.fraction, op.fromLargest,
-      );
-    }
+    if (op instanceof Column) return new TableAliasColumn(op, this._tableAliasForTable(op.ownerRelation));
     if (op instanceof CaseOperation) return new RenderedSql(this._caseSql(op));
     if (isCondition(op)) return new RenderedSql(this.buildFilter(op as Operation)); // a condition inside an expression, such as the argument of an aggregate
-    if (op instanceof ConcatOperation) return new ConcatOperation(op.parts.map(part => this._rewriteOperation(part)), op.displayName);
-    if (op instanceof IntervalOperation) {
-      return new IntervalOperation(this._rewriteOperation(op.left), this._rewriteOperation(op.right), op.displayName);
-    }
-    if (op instanceof ArithmeticOperation) {
-      return withIntegerOperands(new ArithmeticOperation(this._rewriteOperation(op.left), op.operator, this._rewriteOperation(op.right), op.displayName), op);
-    }
-    if (op instanceof WindowFunctionOperation) {
-      const el = op.element ? this._rewriteOperation(op.element) : null;
-      return new WindowFunctionOperation(el, op.func, op.displayName, op.secondArg, [...op.extraArgs],
-        op.window ? this._rewriteWindowSpec(op.window) : undefined);
-    }
-    if (op instanceof ScalarFunctionOperation) {
-      return new ScalarFunctionOperation(this._rewriteOperation(op.element), op.func, op.displayName, op.secondArg, op.extraArgs, op.cast);
-    }
-    if (op instanceof DateExtractOperation) {
-      return new DateExtractOperation(this._rewriteOperation(op.element), op.part, op.displayName);
-    }
-    if (op instanceof RecentDayOfWeekOperation) {
-      return new RecentDayOfWeekOperation(this._rewriteOperation(op.element), op.day, op.inclusive, op.displayName);
-    }
-    if (op instanceof DateTruncOperation) {
-      return new DateTruncOperation(this._rewriteOperation(op.element), op.part, op.displayName);
-    }
-    if (op instanceof DateArithmeticOperation) {
-      return new DateArithmeticOperation(this._rewriteOperation(op.element), op.n, op.unit, op.isAdd, op.displayName);
-    }
-    if (op instanceof DateDiffOperation) {
-      const other = op.other instanceof RelationalOperationElement ? this._rewriteOperation(op.other) : op.other;
-      return new DateDiffOperation(this._rewriteOperation(op.element), other, op.unit, op.displayName);
-    }
-    return op;
+    return undefined;
   }
 
   /** The CASE written out now: its condition can only be rendered while the query is being built. */
@@ -1723,7 +1698,7 @@ class SQLQueryGenerator {
       const alias = col.displayName ?? col.operator + ' ' + findColumn(col).column.name;
       const rewrittenAgg = new AggregateOperation(
         new TableAliasColumn(colNested.column, ta), col.operator, undefined,
-        col.window ? this._rewriteWindowSpec(col.window) : undefined,
+        col.window ? this._rewriteOperation(col.window) : undefined,
         col.separator, col.orderBy.map(s => new SortOperation(this._rewriteOperation(s.column), s.direction, s.nullsFirst)),
         col.fraction, col.fromLargest,
       );
