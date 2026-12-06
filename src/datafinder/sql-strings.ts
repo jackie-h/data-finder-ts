@@ -152,7 +152,7 @@ export function needsParentheses(parent: LogicalOperation, child: RelationalOper
   return child instanceof LogicalOperation && child.operator !== parent.operator;
 }
 
-// --- the keywords and the clauses they make: each is written by one of these functions and no other -------------------------------------
+// --- the constructs that more than one kind of node writes: a function that has the same syntax wherever it is used -------------------
 
 function cast(sql: string, sqlType: string): string {
   return `CAST(${sql} AS ${sqlType})`;
@@ -175,33 +175,15 @@ function call(fn: string, ...args: string[]): string {
   return fn + '(' + args.join(', ') + ')';
 }
 
-/** `DISTINCT ` (it is followed by what is made distinct, a select list or an aggregate's argument), or nothing. */
-function distinctWord(distinct: boolean): string {
-  return distinct ? 'DISTINCT ' : '';
-}
-
-/** `<sql> AS <name>`: the name of a relation in FROM or JOIN, or the name given to a selected column (which is quoted by the caller). */
-function as(sql: string, name: string): string {
-  return sql + ' AS ' + name;
-}
-
 /** `CASE [operand] WHEN <when> THEN <then> ... [ELSE <default>] END`: searched when there is no operand, simple when there is one. */
 function caseSql(operand: string | undefined, whens: [string, string][], fallback: string | undefined): string {
   return 'CASE' + (operand !== undefined ? ' ' + operand : '') + whens.map(([when, then]) => ` WHEN ${when} THEN ${then}`).join('')
     + (fallback !== undefined ? ' ELSE ' + fallback : '') + ' END';
 }
 
-function count(argument: string): string {
-  return call('COUNT', argument);
-}
-
 /** `ORDER BY` and what is ordered by. */
 function orderBy(items: string[]): string {
   return 'ORDER BY ' + items.join(', ');
-}
-
-function directionString(direction: SortDirection): string {
-  return direction === SortDirection.ASC ? 'ASC' : 'DESC';
 }
 
 /** The OVER clause that follows a function, with a space before it: nothing when it has no window, unless it is `always`, which is over all the rows (`OVER ()`). */
@@ -323,7 +305,7 @@ handle(WindowFunctionOperation, (node, d) => {
 
 handle(AggregateOperation, (node, d) => {
   const element = toSqlString(node.element, d);
-  if (node.operator === AggregateOperator.COUNT_DISTINCT) return count(distinctWord(true) + element);
+  if (node.operator === AggregateOperator.COUNT_DISTINCT) return call('COUNT', 'DISTINCT ' + element);
   if (node.operator === AggregateOperator.STRING_AGG) {
     const sql = d.stringAgg(
       element,
@@ -382,7 +364,7 @@ handle(DateDiffOperation, (node, d) => {
     : node.other instanceof DateOnly ? sqlFormatDate(node.other) : sqlFormatDatetime(node.other);
   return d.dateDiff(node.unit, toSqlString(node.element, d), other);
 });
-handle(CountAllOperation, () => count('*'));
+handle(CountAllOperation, () => call('COUNT', '*'));
 
 handle(CaseOperation, (node, d) =>
   caseSql(undefined, [[operand(node.condition, d), operand(node.then, d)]], node.fallback !== undefined ? operand(node.fallback, d) : undefined));
@@ -398,13 +380,13 @@ handle(ArithmeticOperation, (node, d) => {
   if (node.operator === ArithmeticOperator.DIVIDE && node.integerOperands) left = cast(left, d.doubleType);
   return left + ' ' + node.operator + ' ' + right;
 });
-handle(Alias, (node, d) => as(toSqlString(node.element, d), d.quoteIdentifier(node.name)));
+handle(Alias, (node, d) => toSqlString(node.element, d) + ' AS ' + d.quoteIdentifier(node.name));
 
 // --- a query ------------------------------------------------------------------------------------------------------------------------
 
 handle(Table, node => node.qualifiedName);
 /** `<relation> AS t1`: what follows FROM or JOIN, or an EXISTS reads. */
-handle(TableAlias, (node, d) => as(toSqlString(node.relation, d), node.name));
+handle(TableAlias, (node, d) => toSqlString(node.relation, d) + ' AS ' + node.name);
 /** A query in brackets: a derived table, or a scalar subquery when it is a value of one column. */
 handle(QuerySpecification, (node, d) => '(' + queryToString(node, d) + ')');
 handle(UnionOperation, (node, d) => {
@@ -429,7 +411,7 @@ handle(JoinOperation, (node, d) => {
 
 /** `SELECT [DISTINCT] <columns> FROM <table> AS t0 [<joins>] [WHERE <where>]`: the part of a query that an EXISTS has too. */
 function selectString(columns: string, table: TableAlias | undefined, joins: readonly JoinOperation[], where: string, distinct: boolean, d: SqlDialect): string {
-  let sql = 'SELECT ' + distinctWord(distinct) + columns + ' FROM ' + (table !== undefined ? toSqlString(table, d) : '');
+  let sql = 'SELECT ' + (distinct ? 'DISTINCT ' : '') + columns + ' FROM ' + (table !== undefined ? toSqlString(table, d) : '');
   sql += joins.map(join => toSqlString(join, d)).join('');
   return sql + (where ? ' WHERE ' + where : '');
 }
