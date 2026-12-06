@@ -24,6 +24,7 @@ import {
   Column,
   ConstantOperation,
   ArithmeticOperation,
+  IntervalOperation,
   ScalarFunction,
   ScalarFunctionOperation,
   VECTOR_METRICS,
@@ -348,7 +349,7 @@ export class FinderResult {
       while (element instanceof Alias) element = element.element;
       const simple = element instanceof Attribute || element instanceof ColumnWithJoin || element instanceof Column
         || element instanceof ConstantOperation || element instanceof ArithmeticOperation || element instanceof ScalarFunctionOperation
-        || element instanceof ComparisonOperation || element instanceof LogicalOperation;
+        || element instanceof ComparisonOperation || element instanceof LogicalOperation || element instanceof IntervalOperation;
       if (!simple || containsAggregateOrWindow(element)) return undefined;
       const name = columnName(column);
       if (shown.has(name)) return undefined;   // a name twice is refused when a step reads this result as a relation
