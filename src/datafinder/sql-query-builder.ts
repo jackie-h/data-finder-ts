@@ -12,15 +12,6 @@ import { DateAttribute, DateTimeAttribute } from './typed-attributes';
 import { StringFunctionOperation } from './scalar-functions';
 import { toSnakeCase } from './naming';
 
-/**
- * A relation already written as SQL: what follows FROM or JOIN, in brackets if it is a query. The relations that a query reads are written while
- * it is planned, until they are planned as the query that reads them is, so the query can be written without the generator.
- */
-export class WrittenRelation extends Relation {
-  constructor(readonly sql: string) { super(); }
-  get columns(): readonly RelationalOperationElement[] { return []; }
-}
-
 export class TableAliasColumn extends RelationalOperationElement {
   constructor(readonly column: Column, readonly tableAlias: TableAlias) { super(); }
 }
