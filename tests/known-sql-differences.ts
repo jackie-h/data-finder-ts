@@ -19,7 +19,6 @@ export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
   'integer-division': [
   ],
   'step-filter-in-subquery': [
-    "tpch_bih_partsupp > Q20",
   ],
 };
 
