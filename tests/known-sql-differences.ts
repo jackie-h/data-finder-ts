@@ -4,9 +4,6 @@
  * Python's SQL fails until it is taken off this list. Each is a change of the generator, and takes its specs off when it is made.
  */
 export const KNOWN_SQL_DIFFERENCES: Record<string, string[]> = {
-  'order-by-alias': [
-    "companies_missing_category > a_sort_by_something_that_is_not_a_column_says_where_a_missing_value_goes",
-  ],
   'step-expression-inlined': [
     "tpch_bih_partsupp > R4",
   ],
