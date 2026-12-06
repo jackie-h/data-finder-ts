@@ -4,8 +4,8 @@ import { milestoningColumnsOf } from '../model/milestoning';
 import { View } from '../model/view';
 import { BooleanAttribute } from './typed-attributes';
 import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
-import { TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
-import { JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
+import { WrittenRelation, TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
+import { queryToString, JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
 
 /** The key of the join that a node has for what the query reads outside its WHERE, where the node is joined twice. */
 class ProjectionJoin {
@@ -31,13 +31,8 @@ class SQLQueryGenerator {
   private _select: Alias[] = [];
   private _from: TableAlias[] = [];
   private _join: JoinOperation[] = [];
-  private _groupByParts: string[] = [];
-  private _having = '';
-  private _orderByParts: { expression: string; suffix: string }[] = [];
-  private _where = '';
-  private _limit?: number;
-  private _distinct = false;
-  private _offset?: number;
+  /** What `generate` resolves the query it is given to: see `queryToString`. */
+  query?: OrderedQuerySpecification;
   private _tableAliasIncr: number;
   private _tableAliasesByTable = new Map<unknown, TableAlias>();
   private _addedJoinIds = new Set<JoinKey>();
@@ -75,8 +70,9 @@ class SQLQueryGenerator {
     } finally { this._readingWhere = false; }
     this.processSelect([...query.columns]);
     this._readingWhere = true;
+    let where: RelationalOperationElement;
     try {
-      this._where = this.buildFilter(this._guarded(asked));
+      where = this._condition(this._guarded(asked));
     } finally { this._readingWhere = false; }
     const groupByJoins = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
     for (const expr of query.groupBy) {
@@ -85,19 +81,29 @@ class SQLQueryGenerator {
     for (const node of groupByJoins.values()) {
       this._addJoin(node);
     }
-    this._groupByParts = this._groupByPartsFor(query);
-    this._having = '';
+    const groupBy = this._groupByFor(query);
+    let having: Operation | undefined;
     if (query.having !== undefined) {
       const havingJoins = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
       this._collectRequiredJoins(query.having, havingJoins);
       for (const node of havingJoins.values()) this._addJoin(node);
       // HAVING filters the grouped result, which Legend does not guard: it is a filter on projected columns
-      this._having = this.buildFilter(this._guarded(query.having, false));
+      having = this._condition(this._guarded(query.having, false)) as Operation;
     }
-    this._orderByParts = (ordered?.orderBy ?? []).map(s => ({ expression: this._sortExpression(s.column), suffix: sortSuffix(s) }));
-    this._limit = ordered?.limit;
-    this._distinct = query.distinct;
-    this._offset = ordered?.offset;
+    const sorts = (ordered?.orderBy ?? []).map(s => new SortOperation(this._sortExpression(s.column), s.direction, s.nullsFirst));
+    // the relations that are not tables are written now, the one that is read from and then each that is joined, in that order
+    // (a relation joined on a condition is written in its JOIN, not listed in FROM because a column of it was read)
+    const from = this._from.filter(ta => !this._queryJoinTargets.has(ta));
+    if (from.length > 1) throw new Error('A query reads from one relation: ' + from.map(ta => ta.name).join(', '));
+    const table = from.length > 0 ? this._written(from[0]) : undefined;
+    const joins = this._join.map(j => new JoinOperation(j.name, this._written(j.target as TableAlias), j.operation, j.kind, j.filter));
+    this.query = new OrderedQuerySpecification(this._select, where, sorts, groupBy, ordered?.limit, table, new Map(), query.distinct, ordered?.offset,
+      having, new Map(), joins);
+  }
+
+  /** The alias of a relation as the query that reads it is written with it: a table as it is, any other relation written. */
+  private _written(alias: TableAlias): TableAlias {
+    return alias.relation instanceof Table ? alias : new TableAlias(new WrittenRelation(this._relationSql(alias)), alias.name);
   }
 
   /**
@@ -110,39 +116,32 @@ class SQLQueryGenerator {
    * aggregate covers every row. A constant needs no grouping: a bare
    * `GROUP BY 7` would be a column position.
    */
-  private _groupByPartsFor(query: QuerySpecification): string[] {
+  private _groupByFor(query: QuerySpecification): RelationalOperationElement[] {
     if (query.groupBy.length > 0) {
-      return query.groupBy.map(g => g instanceof Attribute || g instanceof ColumnWithJoin
-        ? this._attrToColString(g as Attribute)
-        : sqlOperationToString(this._rewriteOperation(g), this._dialect));   // an expression, as a year of a date
+      return query.groupBy.map(g => this._rewriteOperation(g));   // a column, or an expression as a year of a date
     }
     const aggregates = query.columns.filter(containsAggregate);
     if (aggregates.length === 0) return [];
     const perRoot = query.table instanceof Table && aggregates.some(reachesToMany);
-    const keys = perRoot ? (query.table as Table).columns.filter(c => c.primaryKey).map(c => this._columnToString(c)) : [];
+    const keys = perRoot ? (query.table as Table).columns.filter(c => c.primaryKey).map(c => this._rewriteOperation(c)) : [];
     const grouped = query.columns
       .map((column, i) => ({ column, shown: this._select[i] }))
       .filter(({ column }) => !containsAggregateOrWindow(column) && !(unaliased(column) instanceof ConstantOperation))
-      .map(({ shown }) => sqlOperationToString(shown.element, this._dialect));
-    return [...new Set([...keys, ...grouped])];
+      .map(({ shown }) => shown.element);
+    const unique = new Map<string, RelationalOperationElement>();
+    for (const expression of [...keys, ...grouped]) {
+      const text = sqlOperationToString(expression, this._dialect);
+      if (!unique.has(text)) unique.set(text, expression);
+    }
+    return [...unique.values()];
   }
 
-  /** What a sort orders by: a column, or an expression such as an aggregate. */
-  private _sortExpression(expression: RelationalOperationElement): string {
-    if (expression instanceof Alias) return this._dialect.quoteIdentifier(expression.name);   // a column of the select, by the name it is given there
-    if (expression instanceof Attribute) return this.buildFilter(expression.cwj());
-    if (expression instanceof ColumnWithJoin) return this.buildFilter(expression);
-    return sqlOperationToString(this._rewriteOperation(expression), this._dialect);
-  }
-
-  private _columnToString(column: Column): string {
-    return this._tableAliasForTable(column.ownerRelation).name + '.' + column.name;
-  }
-
-  private _attrToColString(attr: Attribute): string {
-    const { column, parent } = this._resolve(attr);
-    const ta = this._tableAliasForTable(column.ownerRelation, this._joinTargetKey(parent));
-    return ta.name + '.' + column.name;
+  /** What a sort orders by: a column, an expression such as an aggregate, or a column of the select by the name it is given there (an `Alias`). */
+  private _sortExpression(expression: RelationalOperationElement): RelationalOperationElement {
+    if (expression instanceof Alias) return expression;
+    if (expression instanceof Attribute) return this._condition(expression.cwj());
+    if (expression instanceof ColumnWithJoin) return this._condition(expression);
+    return this._rewriteOperation(expression);
   }
 
   private _collectRequiredJoins(op: RelationalOperationElement | null | undefined, out: Map<JoinTreeNodeOperation, JoinTreeNodeOperation>): void {
@@ -695,46 +694,8 @@ class SQLQueryGenerator {
   }
 
   buildQueryString(): string {
-    // a query written in FROM is numbered before the ones written in the joins after it
-    const from = this._from.filter(ta => !this._queryJoinTargets.has(ta)).map(ta => this._relationSql(ta) + ' AS ' + ta.name).join(',');
-    const joins = this._join.map(j => this._joinSql(j));
-
-    return (this._distinct ? 'SELECT DISTINCT ' : 'SELECT ') + this._select.map(ca => sqlOperationToString(ca, this._dialect)).join(',') +
-      // a relation joined on a condition is written in its JOIN, not listed in FROM because a column of it was read
-      ' FROM ' + from +
-      joins.join('') +
-      this._buildWhere() +
-      this._buildGroupBy() +
-      this._buildHaving() +
-      this._buildOrderBy() +
-      this._buildLimit() +
-      this._buildOffset();
-  }
-
-  private _buildWhere(): string {
-    return this._where.length > 0 ? ' WHERE ' + this._where : '';
-  }
-  private _buildGroupBy(): string {
-    return this._groupByParts.length > 0 ? ' GROUP BY ' + this._groupByParts.join(', ') : '';
-  }
-  private _buildHaving(): string {
-    return this._having.length > 0 ? ' HAVING ' + this._having : '';
-  }
-  private _buildOrderBy(): string {
-    if (this._orderByParts.length === 0) return '';
-    // a SELECT DISTINCT is ordered by the names it selects the columns under, where the database needs that
-    const shown = new Map<string, string>();
-    if (this._distinct && this._dialect.distinctOrderedByName) {
-      for (const ca of this._select) if (ca instanceof Alias) shown.set(sqlOperationToString(ca.element, this._dialect), this._dialect.quoteIdentifier(ca.name));
-    }
-    return ' ORDER BY ' + this._orderByParts.map(part => (shown.get(part.expression) ?? part.expression) + part.suffix).join(', ');
-  }
-  private _buildOffset(): string {
-    return this._offset !== undefined ? ' OFFSET ' + this._offset : '';
-  }
-
-  private _buildLimit(): string {
-    return this._limit !== undefined ? ' LIMIT ' + this._limit : '';
+    if (this.query === undefined) throw new Error('A query is written once generate has resolved it');
+    return queryToString(this.query, this._dialect);
   }
 }
 
