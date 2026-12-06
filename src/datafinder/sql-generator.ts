@@ -612,7 +612,7 @@ type NodeVisitor = (node: JoinTreeNodeOperation) => void;
  * against whether other references to the same node can be satisfied by an embedded alternate.
  */
 function walkRefs(
-  op: RelationalOperationElement | null | undefined,
+  op: RelationalOperationElement | SortOperation | WindowSpecification | null | undefined,
   visit: RefVisitor,
   visitExists?: NodeVisitor,
 ): void {
@@ -621,43 +621,9 @@ function walkRefs(
     visit(op);
   } else if (op instanceof ExistsOperation || op instanceof NotExistsOperation) {
     visitExists?.(op.node);
-  } else if (op instanceof AggregateOperation) {
-    walkRefs(op.element, visit, visitExists);
-    if (op.window) walkWindowSpec(op.window, visit, visitExists);
-    for (const sort of op.orderBy) walkRefs(sort, visit, visitExists);
-  } else if (op instanceof WindowFunctionOperation) {
-    if (op.element) walkRefs(op.element, visit, visitExists);
-    if (op.window) walkWindowSpec(op.window, visit, visitExists);
-  } else if (op instanceof DateDiffOperation) {
-    walkRefs(op.element, visit, visitExists);
-    if (op.other instanceof RelationalOperationElement) walkRefs(op.other, visit, visitExists);
-  } else if (op instanceof ScalarFunctionOperation || op instanceof DateExtractOperation || op instanceof DateTruncOperation ||
-             op instanceof DateArithmeticOperation ||
-             op instanceof IsNullOperation || op instanceof IsNotNullOperation ||
-             op instanceof InOperation || op instanceof NotInOperation || op instanceof NotOperation) {
-    walkRefs((op as UnaryOperation).element, visit, visitExists);
-  } else if (op instanceof Alias) {
-    walkRefs(op.element, visit, visitExists);
-  } else if (op instanceof ConcatOperation) {
-    for (const part of op.parts) walkRefs(part, visit, visitExists);
-  } else if (op instanceof ArithmeticOperation || op instanceof IntervalOperation) {
-    walkRefs(op.left, visit, visitExists);
-    walkRefs(op.right, visit, visitExists);
-  } else if (op instanceof CaseOperation) {
-    walkRefs(op.condition, visit, visitExists);
-    walkRefs(op.then, visit, visitExists);
-    walkRefs(op.fallback, visit, visitExists);
-  } else if (op instanceof SortOperation) {
-    walkRefs(op.column, visit, visitExists);
-  } else if (op instanceof LogicalOperation || op instanceof ComparisonOperation) {
-    walkRefs((op as any).left, visit, visitExists);
-    walkRefs((op as any).right, visit, visitExists);
+  } else if (!(op instanceof RelationExistsOperation)) {   // that one reads its own relation: what it reads of the row is written inside it
+    for (const part of operationParts(op)) walkRefs(part, visit, visitExists);
   }
-}
-
-function walkWindowSpec(window: WindowSpecification, visit: RefVisitor, visitExists?: NodeVisitor): void {
-  for (const p of window.partitionBy) walkRefs(p, visit, visitExists);
-  for (const s of window.orderBy) walkRefs(s.column, visit, visitExists);
 }
 
 /**
