@@ -1,21 +1,11 @@
 import { Attribute, Comparand } from './attribute';
-import { RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, LIKE_ESCAPE, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, JoinKind, UnionOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
+import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, LIKE_ESCAPE, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, JoinKind, UnionOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
 import { milestoningColumnsOf } from '../model/milestoning';
 import { View } from '../model/view';
 import { BooleanAttribute } from './typed-attributes';
 import { DialectName, POSTGRES, SqlDialect, dialectOf, sortSuffix } from './dialect';
 import { TableAliasColumn, RenderedSql, isCondition, embeddedOf, findColumn, walkRefs, requiredJoinNodes, joinFiltersOf, askedWithDates, mapOperation, buildQuerySpecification, reachesToMany, DISTINCT, taken, unaliased, buildAsOfJoinCondition, checkViewJoins } from './sql-query-builder';
 import { JOIN_WORDS, LOGICAL_OPERATOR_STR, COMPARISON_OPERATOR_STR, GUARDED_COMPARISONS, constantValueString, withIntegerOperands, over, sqlOperationToString, sqlConditionToString, needsParentheses } from './sql-strings';
-
-/** A join as it is written: its kind, the relation it reads (under its alias), its ON condition, and the filter ANDed to that. */
-class Join {
-  constructor(
-    readonly kind: JoinKind,
-    readonly target: TableAlias,
-    readonly condition: string,
-    readonly filterSql?: string,
-  ) {}
-}
 
 /** The key of the join that a node has for what the query reads outside its WHERE, where the node is joined twice. */
 class ProjectionJoin {
@@ -40,7 +30,7 @@ class SQLQueryGenerator {
 
   private _select: Alias[] = [];
   private _from: Set<TableAlias> = new Set();
-  private _join: Join[] = [];
+  private _join: JoinOperation[] = [];
   private _groupByParts: string[] = [];
   private _having = '';
   private _orderByParts: { expression: string; suffix: string }[] = [];
@@ -75,7 +65,7 @@ class SQLQueryGenerator {
     for (const join of query.joins) {
       const target = this._tableAliasForTable(join.target);
       this._queryJoinTargets.add(target);
-      this._join.push(new Join(join.kind, target, this.buildFilter(join.operation)));
+      this._join.push(new JoinOperation(join.name, target, this._condition(join.operation), join.kind));
     }
     const asked = askedWithDates(query);
     this._splitNodes = new Set(this._splitMilestonedJoins(query, asked));
@@ -487,8 +477,8 @@ class SQLQueryGenerator {
       : join.filter !== undefined && queryFilter !== undefined
         ? new LogicalOperation(join.filter as Operation, LogicalOperator.AND, queryFilter)
         : join.filter ?? queryFilter;
-    const condition = this.buildFilter(this._sided(join.operation, node));
-    this._join.push(new Join(join.kind, targetAlias, condition, filterOp === undefined ? undefined : this.buildFilter(filterOp)));
+    const condition = this._condition(this._sided(join.operation, node));
+    this._join.push(new JoinOperation(join.name, targetAlias, condition, join.kind, filterOp === undefined ? undefined : this._condition(filterOp)));
   }
 
   /**
@@ -628,14 +618,13 @@ class SQLQueryGenerator {
       if (top.join.filter !== undefined) conditions.push(this.buildFilter(top.join.filter));   // what the step was filtered by
       const topFilter = this._joinFilters.get(top);
       if (topFilter !== undefined) conditions.push(this.buildFilter(topFilter));
-      const joins: Join[] = [];
+      const joins: JoinOperation[] = [];
       for (const node of ordered.slice(1)) {
         const target = this._tableAliasForTable(node.join.target, this._correlated.get(node));
-        const on = [this.buildFilter(this._sided(node.join.operation, node))];
-        if (node.join.filter !== undefined) on.push(this.buildFilter(node.join.filter));
-        const filter = this._joinFilters.get(node);
-        if (filter !== undefined) on.push(this.buildFilter(filter));
-        joins.push(new Join(node.join.kind, target, on.join(' AND ')));
+        const condition = this._condition(this._sided(node.join.operation, node));
+        const filters = [node.join.filter, this._joinFilters.get(node)].filter((f): f is RelationalOperationElement => f !== undefined);
+        const filter = filters.length === 0 ? undefined : filters.map(f => this._condition(f)).reduce((l, r) => new LogicalOperation(l, LogicalOperator.AND, r));
+        joins.push(new JoinOperation(node.join.name, target, condition, node.join.kind, filter));
       }
       return `(SELECT ${value} FROM ${this._relationSql(first)} AS ${first.name}${joins.map(j => this._joinSql(j)).join('')} WHERE ${conditions.join(' AND ')})`;
     } finally {
@@ -693,9 +682,11 @@ class SQLQueryGenerator {
       ? '(' + sql + ')' : sql;
   }
 
-  private _joinSql(j: Join): string {
+  private _joinSql(j: JoinOperation): string {
+    if (!(j.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + j.target.constructor.name);
+    const onFilter = j.filter !== undefined ? sqlConditionToString(j.filter, this._dialect) : '';
     return ' ' + JOIN_WORDS[j.kind] + ' JOIN ' + this._relationSql(j.target) + ' AS ' + j.target.name +
-      ' ON (' + j.condition + (j.filterSql ? ' AND ' + j.filterSql : '') + ')';
+      ' ON (' + sqlConditionToString(j.operation, this._dialect) + (onFilter ? ' AND ' + onFilter : '') + ')';
   }
 
   buildQueryString(): string {
