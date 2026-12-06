@@ -10,6 +10,7 @@ import {
   DateConstantOperation,
   DateTimeConstantOperation,
   BooleanConstantOperation,
+  Decimal,
   DecimalConstantOperation,
   LogicalOperation,
   LogicalOperator,
@@ -217,7 +218,8 @@ function constantValueString(op: ConstantOperation, d: SqlDialect): string {
   if (op instanceof IntegerConstantOperation) return String(op.value);
   if (op instanceof FloatConstantOperation) return Number.isInteger(op.value) && Math.abs(op.value) < 1e21 ? op.value.toFixed(1) : String(op.value); // 200.0, so it stays a float
   if (op instanceof BooleanConstantOperation) return op.value ? 'TRUE' : 'FALSE';
-  if (op instanceof DecimalConstantOperation) return String(op.value);
+  // a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
+  if (op instanceof DecimalConstantOperation) return op.decimal === undefined ? String(op.value) : `CAST('${op.decimal.text}' AS DECIMAL(${op.decimal.precision}, ${op.decimal.scale}))`;
   if (op instanceof IntervalConstantOperation) return "INTERVAL '" + op.value.totalSeconds() + "' SECOND";
   if (op instanceof CurrentDateOperation) return 'CURRENT_DATE';
   if (op instanceof CurrentTimestampOperation) return 'CURRENT_TIMESTAMP';
@@ -641,6 +643,7 @@ function buildJoinFilterFromProperties(
     const col = new ColumnWithJoin(new Column(name, type, table), node);
     let constant: ConstantOperation;
     if (typeof value === 'boolean') constant = new BooleanConstantOperation(value);
+    else if (value instanceof Decimal) constant = new DecimalConstantOperation(value);
     else if (typeof value === 'number') {
       // 100 for a DOUBLE column is the float 100.0, which JavaScript cannot tell from the integer 100
       const floating = /^(DOUBLE|FLOAT|REAL)/i.test(type);
