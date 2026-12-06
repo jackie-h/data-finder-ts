@@ -3,8 +3,9 @@
  * functions, and an expression written out.
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, FloatConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
+import { NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect, sortSuffix } from './dialect';
-import { TableAliasColumn, RenderedSql, columnType, DISTINCT, taken } from './sql-query-builder';
+import { TableAliasColumn, RenderedSql, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
 
 export const JOIN_WORDS: Record<JoinKind, string> = {
   [JoinKind.INNER]: 'INNER', [JoinKind.LEFT]: 'LEFT OUTER', [JoinKind.RIGHT]: 'RIGHT OUTER', [JoinKind.FULL]: 'FULL OUTER',
@@ -189,6 +190,62 @@ export function intervalString(n: number, unit: DatePart): string {
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/** What IN is of: a condition is bracketed, as a comparison and an AND are looser than IN. */
+function inOperandString(element: RelationalOperationElement, d: SqlDialect): string {
+  const sql = sqlConditionToString(element, d);
+  return isCondition(element) && !(element instanceof InOperation || element instanceof NotInOperation) ? '(' + sql + ')' : sql;
+}
+
+/**
+ * A condition written as SQL, where it is a filter: a WHERE, a HAVING, a join's ON, a CASE's WHEN or a selected condition. Each column in it is
+ * a `TableAliasColumn`, as the generator resolves them, and a constant is written as it is in a comparison, not typed as in a select list.
+ */
+export function sqlConditionToString(op: RelationalOperationElement, d: SqlDialect): string {
+  if (op instanceof NoOperation) return '';
+  if (op instanceof InOperation) {
+    return inOperandString(op.element, d) + ' IN (' + op.values.map(value => constantValueString(value, d)).join(', ') + ')';
+  }
+  if (op instanceof NotInOperation) {
+    return inOperandString(op.element, d) + ' NOT IN (' + op.values.map(value => constantValueString(value, d)).join(', ') + ')';
+  }
+  if (op instanceof NotOperation) return 'NOT (' + sqlConditionToString(op.element, d) + ')';
+  if (op instanceof IsNotNullOperation) return sqlConditionToString(op.element, d) + ' IS NOT NULL';
+  if (op instanceof IsNullOperation) return sqlConditionToString(op.element, d) + ' IS NULL';
+  if (op instanceof LogicalOperation) {
+    let left = sqlConditionToString(op.left, d);
+    let right = sqlConditionToString(op.right, d);
+    if (needsParentheses(op, op.left)) left = '(' + left + ')';
+    if (needsParentheses(op, op.right)) right = '(' + right + ')';
+    return left + LOGICAL_OPERATOR_STR[op.operator] + right;
+  }
+  if (op instanceof ComparisonOperation && op.operator === ComparisonOperator.MATCHES) {
+    return d.regexMatches(sqlConditionToString(op.left, d), sqlConditionToString(op.right, d));
+  }
+  if (op instanceof ComparisonOperation) {
+    let sql = sqlConditionToString(op.left, d) + COMPARISON_OPERATOR_STR[op.operator] + sqlConditionToString(op.right, d);
+    if ((op.operator === ComparisonOperator.LIKE || op.operator === ComparisonOperator.NOT_LIKE)
+      && op.right instanceof StringConstantOperation
+      && (op.right.value.includes(LIKE_ESCAPE) || op.right.value.includes('\\'))) {
+      // the pattern has a literal %, _ or escape character in it, or a backslash, which Postgres and Databricks
+      // would otherwise take as LIKE's own escape
+      sql += " ESCAPE '" + LIKE_ESCAPE + "'";
+    }
+    return sql;
+  }
+  if (op instanceof ConstantOperation) return constantValueString(op, d);
+  if (isCondition(op)) throw new TypeError('A condition is written once its columns and joins are resolved: ' + op.constructor.name);
+  return sqlOperationToString(op, d);   // a column or an expression: written as in a select list
+}
+
+/** The CASE, its condition resolved: constants in its branches are written as they are in a comparison. */
+function caseString(op: CaseOperation, d: SqlDialect): string {
+  const branch = (value: RelationalOperationElement): string =>
+    value instanceof ConstantOperation ? constantValueString(value, d) : sqlOperationToString(value, d);
+  let sql = 'CASE WHEN ' + sqlConditionToString(op.condition, d) + ' THEN ' + branch(op.then);
+  if (op.fallback !== undefined) sql += ' ELSE ' + branch(op.fallback);
+  return sql + ' END';
+}
+
 export function sqlOperationToString(operation: RelationalOperationElement, d: SqlDialect): string {
   if (operation instanceof TableAliasColumn) {
     return operation.tableAlias.name + '.' + operation.column.name;
@@ -274,6 +331,8 @@ export function sqlOperationToString(operation: RelationalOperationElement, d: S
   if (operation instanceof CountAllOperation) return 'COUNT(*)';
   if (operation instanceof ConstantOperation) return selectedConstantString(operation, d);
   if (operation instanceof RenderedSql) return operation.sql;
+  if (operation instanceof CaseOperation) return caseString(operation, d);
+  if (isCondition(operation)) return sqlConditionToString(operation, d);   // a condition in an expression, or selected as a column
   if (operation instanceof ConcatOperation) return operation.parts.map(part => operandString(part, d)).join(' || ');
   if (operation instanceof IntervalOperation) { // the timestamps are typed, as a select list's constants are
     return sqlOperationToString(operation.left, d) + ' - ' + sqlOperationToString(operation.right, d);
