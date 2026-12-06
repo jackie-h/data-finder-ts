@@ -22,6 +22,7 @@ import {
   BooleanConstantOperation,
   Decimal,
   DecimalConstantOperation,
+  valueOperand,
   AggregateOperation,
   AggregateConstructor,
   QuantileMethod,
@@ -213,32 +214,32 @@ export class DoubleAttribute extends NumericAttribute<DoubleAggregateOperation> 
   ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
-    return new FloatConstantOperation(Number(value));
+    return valueOperand(Number(value));
   }
 
   /** Filter to rows where this attribute equals `value`. */
   eq(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.EQUAL, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.EQUAL, value, () => valueOperand(value));
   }
   /** Filter to rows where this attribute does not equal `value`. */
   ne(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => valueOperand(value));
   }
   /** Filter to rows where this attribute is greater than `value`. */
   gt(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.GREATER_THAN, value, () => valueOperand(value));
   }
   /** Filter to rows where this attribute is less than `value`. */
   lt(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.LESS_THAN, value, () => valueOperand(value));
   }
   /** Filter to rows where this attribute is greater than or equal to `value`. */
   gte(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => valueOperand(value));
   }
   /** Filter to rows where this attribute is less than or equal to `value`. */
   lte(value: Operand<number>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => new FloatConstantOperation((value as number)));
+    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => valueOperand(value));
   }
 }
 
