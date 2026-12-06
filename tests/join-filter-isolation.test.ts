@@ -3,7 +3,8 @@
  * milestoning conditions of a query belong to that query, not to the shared JoinOperation.
  */
 import { describe, it, expect } from 'vitest';
-import { buildQuerySpecification, querySqlToString, toSql } from '../src/datafinder/sql-generator';
+import { querySqlToString, toSql } from '../src/datafinder/sql-generator';
+import { buildQuerySpecification } from '../src/datafinder/sql-query-builder';
 import { NoOperation } from '../src/model/relational';
 import { accountJoin, accountName, symbol, tradeTable } from './trade-account-branch';
 

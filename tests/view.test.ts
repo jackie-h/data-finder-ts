@@ -14,7 +14,8 @@ import {
   BiTemporalColumns, BusinessDateAndProcessingTemporalColumns, MilestonedTable, ProcessingTemporalColumns, SingleBusinessDateColumn,
 } from '../src/model/milestoning';
 import { View, ViewDefinitionError } from '../src/model/view';
-import { buildAsOfJoinCondition, checkViewJoins, toSql, viewSqlToString, buildQuerySpecification, querySqlToString } from '../src/datafinder/sql-generator';
+import { toSql, viewSqlToString, querySqlToString } from '../src/datafinder/sql-generator';
+import { buildAsOfJoinCondition, checkViewJoins, buildQuerySpecification } from '../src/datafinder/sql-query-builder';
 import {
   FinderResult, ViewDefinition, ViewResult, DEFAULT_TIMEOUT_MS, clearRunner, registerRunner, type QueryRunner,
 } from '../src/datafinder/runner';
