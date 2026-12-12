@@ -8,17 +8,8 @@ import { MilestonedTable, ProcessingTemporalColumns } from '../src/model/milesto
 const root = () => new Table('t', [new Column('I', 'INT', new Table('t', []), true)]);
 const optionalInt = (parent?: JoinTreeNodeOperation) => new IntegerAttribute('I', 'I', 'INT', new Table(parent ? 'u' : 't', []), parent, undefined, true, true);
 
+// the guard in a WHERE (written before an ordering or pattern comparison, not before an equality) is specced in orgchart_inheritance
 describe('the optional-property guard', () => {
-  it('is written before an ordering comparison on an optional property', () => {
-    const attr = optionalInt();
-    expect(toSql(null, null, [attr], root(), attr.gt(1))).toContain('WHERE t0.I IS NOT NULL AND t0.I > 1');
-  });
-
-  it('is not written before an equality comparison', () => {
-    const attr = optionalInt();
-    expect(toSql(null, null, [attr], root(), attr.eq(1))).not.toContain('IS NOT NULL');
-  });
-
   it('is not written in HAVING', () => {
     const attr = optionalInt();
     const sql = toSql(null, null, [attr, attr.count()], root(), new NoOperation(), [], [attr], undefined, null, false, undefined, attr.count().gt(1));
