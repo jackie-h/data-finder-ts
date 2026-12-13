@@ -21,16 +21,7 @@ const kinds: Record<string, Kind> = {
 };
 
 describe('comparing an attribute with another attribute', () => {
-  for (const kind of ['int', 'double', 'decimal', 'date', 'datetime']) {
-    const { left, right } = kinds[kind];
-    for (const [method, symbol] of [['lt', ' < '], ['lte', ' <= '], ['gt', ' > '], ['gte', ' >= '], ['eq', ' = '], ['ne', ' <> ']] as const) {
-      it(`${kind}.${method}(attribute)`, () => {
-        const text = sql(left, left[method](right));
-        expect(text).toContain(`t0.${left.column().name}${symbol}t0.${right.column().name}`);
-      });
-    }
-  }
-
+  // the six comparisons of two columns of each number, date and datetime type are specced (two_integer_columns_compared and the others)
   for (const kind of ['string', 'boolean']) {
     it(`${kind} equality with another attribute`, () => {
       const { left, right } = kinds[kind];
