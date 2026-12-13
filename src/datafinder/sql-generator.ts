@@ -39,6 +39,17 @@ export { buildQuerySpecification };
  * `CREATE OR REPLACE VIEW` DDL for the view, in Postgres or the dialect given (e.g. 'databricks'). The view's join filters are
  * worked out here, immediately before rendering, and not when the view is built.
  */
+/**
+ * The statements a runner runs to create the view, in order and in the dialect's spelling: what makes its schema, and the view's own CREATE with its SELECT.
+ * `createView` runs these, so what is recorded is what is run.
+ */
+export function viewStatements(view: View, dialect: DialectName | SqlDialect = 'postgres'): string[] {
+  const d = dialectOf(dialect);
+  const schema = d.quoteIdentifier(view.schema);
+  const select = viewSqlToString(view, d).replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+  return [`CREATE SCHEMA IF NOT EXISTS ${schema}`, `CREATE OR REPLACE VIEW ${schema}.${d.quoteIdentifier(view.name)} AS ${select}`];
+}
+
 export function viewSqlToString(view: View, dialect: DialectName | SqlDialect = 'postgres'): string {
   checkViewJoins(view);
   const joinFilters = joinFiltersOf(requiredJoinNodes([...view.columns, ...view.groupBy, view.filter]), node => buildAsOfJoinCondition(view.table, node));

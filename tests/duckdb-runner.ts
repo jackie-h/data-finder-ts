@@ -2,7 +2,7 @@ import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { DEFAULT_TIMEOUT_MS, QueryRunner, QueryTarget, QueryTimeoutError, registerRunner, clearRunner } from '../src/datafinder/runner';
 import { toSql } from '../src/datafinder/sql-generator';
 import type { Attribute } from '../src/datafinder/attribute';
-import { viewSqlToString } from '../src/datafinder/sql-generator';
+import { viewStatements } from '../src/datafinder/sql-generator';
 import type { View } from '../src/model/view';
 import type { Table, SortOperation, RelationalOperationElement, Operation } from '../src/model/relational';
 
@@ -36,8 +36,7 @@ export class DuckDbRunner implements QueryRunner {
   }
 
   async createView(view: View): Promise<void> {
-    await this.conn.run(`CREATE SCHEMA IF NOT EXISTS ${view.schema}`);
-    await this.conn.run(viewSqlToString(view, this.dialect));
+    for (const statement of viewStatements(view, this.dialect)) await this.conn.run(statement);
   }
 
   async selectView(view: View, orderBy: string[] = [], timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<unknown[][]> {
