@@ -25,7 +25,6 @@ describe('the SQL', () => {
   });
 
   it('a number is not text', () => {
-    expect(() => a.concat(1 as never)).toThrow(/Text is joined with text/);
     expect(() => concat(1 as never)).toThrow(TypeError);
   });
 

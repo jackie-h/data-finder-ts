@@ -128,7 +128,7 @@ export abstract class VectorFunctions {
     const value = vector instanceof VectorValue ? vector : new VectorValue(vector);
     const dimension = this.dimension();
     if (dimension !== undefined && value.length !== dimension) {
-      throw new Error(`${this.functionLabel()} has ${dimension} numbers in a vector, and the one given has ${value.length}`);
+      throw new Error(`The vector given has ${value.length} numbers, but the column "${this.functionLabel()}" has vectors of ${dimension}`);
     }
     return doubleFunction(this.functionInput(), func, `${label} ${this.functionLabel()}`, undefined, [value]);
   }
@@ -192,6 +192,25 @@ export abstract class StringFunctions {
   reverse(): StringFunctionOperation {
     return stringFunction(this.functionInput(), ScalarFunction.REVERSE, 'Reverse ' + this.functionLabel());
   }
+  /**
+   * A range of the text, as JavaScript's `text.slice(start, end)`: from `start` up to but not including `end`, counting from 0, either
+   * left out to go to that end of the text, and a negative `start` counting from the end (`slice(-3)` is the last 3 characters).
+   * It is `left(n)` for `slice(0, n)`, `right(n)` for `slice(-n)`, and `substring` for the rest. SQL cannot cut to an `end` that is
+   * counted from the end of the text or that is not after `start`, which JavaScript's `slice` can, so those are refused. There is
+   * no step: reverse the text with `reverse()`.
+   */
+  slice(start?: number | null, end?: number | null): StringFunctionOperation {
+    const from = start ?? null;
+    const to = end ?? null;
+    if (from !== null && from < 0 && to === null) return this.right(-from);
+    if (from === null && to !== null && to >= 0) return this.left(to);
+    if (from !== null && from >= 0) {
+      if (to === null) return this.substring(from);
+      if (to > from) return this.substring(from, to - from);
+    }
+    throw new Error(`Text cannot be cut from ${from === null ? 'the start' : from} to ${to === null ? 'the end' : to}: a range needs a start of 0 or more with a stop after it, `
+      + 'a start with no stop, a stop of 0 or more with no start, or a negative start with no stop');
+  }
   /** Return the first `n` characters. */
   left(n: number): StringFunctionOperation {
     return stringFunction(this.functionInput(), ScalarFunction.LEFT, 'Left ' + this.functionLabel(), n);
@@ -213,6 +232,10 @@ export abstract class StringFunctions {
    * `start` is zero-based (following Python convention); `length` is optional.
    */
   substring(start: number, length?: number): StringFunctionOperation {
+    if (!(start >= 0) || (length !== undefined && !(length >= 1))) {
+      throw new Error(`Text cannot be cut from ${start} to ${start + (length ?? 0)}: a range needs a start of 0 or more with a stop after it, a start with no stop, `
+        + 'a stop of 0 or more with no start, or a negative start with no stop');
+    }
     // Python convention: 0-based start; SQL SUBSTRING is 1-based, so add 1
     const args = length !== undefined ? [start + 1, length] : [start + 1];
     return stringFunction(this.functionInput(), ScalarFunction.SUBSTRING, 'Substring ' + this.functionLabel(), undefined, args);

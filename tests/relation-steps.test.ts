@@ -29,8 +29,8 @@ describe('the columns', () => {
   });
 
   it('a column that is not there is refused with the ones that are', () => {
-    expect(() => companies().filter(r => r.nope.gt(1))).toThrow("No column 'nope' in this result: its columns are [\"id\",\"company\",\"category\"]");
-    expect(() => companies().select('company', 'nope')).toThrow('No column ["nope"]');
+    expect(() => companies().filter(r => r.nope.gt(1))).toThrow('No column "nope" in this result: its columns are "id", "company", "category"');
+    expect(() => companies().select('company', 'nope')).toThrow('No column "nope"');
   });
 
   it('a row is read, not changed', () => {

@@ -25,8 +25,8 @@ describe('when / then / otherwise', () => {
   });
 
   it('several cases and columns as values', () => {
-    expect(sql(when(a.lt(1)).then(b).when(a.lt(5)).then('mid').otherwise(7))).toBe(
-      `SELECT CASE WHEN t0.a < 1 THEN t0.b ELSE CASE WHEN t0.a < 5 THEN 'mid' ELSE 7 END END AS "Expression" FROM t AS t0`);
+    expect(sql(when(a.lt(1)).then(b).when(a.lt(5)).then('mid').otherwise('high'))).toBe(
+      `SELECT CASE WHEN t0.a < 1 THEN t0.b ELSE CASE WHEN t0.a < 5 THEN 'mid' ELSE 'high' END END AS "Expression" FROM t AS t0`);
   });
 
   it('several cases without otherwise are missing when none hold', () => {

@@ -130,6 +130,24 @@ function expectSparkSql(result: FinderResult | ViewResult, expected: Expectation
   if (sql !== expected.sparkSql.trim()) throw new Error(`Expected Spark SQL: ${expected.sparkSql}\nActual SQL:         ${sql}`);
 }
 
+/**
+ * A spec of an error: the query is refused, as a TypeError where Python's is a TypeError (`kind` is `type`) and as another error where it is a ValueError, with
+ * With the message of the spec, to the character. It is refused as it is built or as its SQL is written, as nothing is run.
+ */
+export function runError(build: () => FinderResult | ViewResult, expected: Expectation): void {
+  const { kind, message } = expected.error!;
+  let thrown: unknown;
+  try {
+    build().toSql('duckdb');
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown, 'the query is refused').toBeDefined();
+  if (kind === 'type') expect(thrown).toBeInstanceOf(TypeError);
+  else expect(thrown).not.toBeInstanceOf(TypeError);
+  expect((thrown as Error).message).toBe(message);
+}
+
 /** Equivalent of TestExpectation.run: SQL fragments, then column names, then values. */
 export async function runExpectation(
   result: FinderResult | ViewResult,

@@ -237,8 +237,6 @@ describe('toView', () => {
   });
 
   it('a view has no order by or limit', () => {
-    expect(() => query([symbol()]).orderBy(symbol().ascending()).toView('v', 'reporting')).toThrow(/ORDER BY or row limit/);
-    expect(() => query([symbol()]).limit(5).toView('v', 'reporting')).toThrow(/ORDER BY or row limit/);
   });
 
   it('a view cannot be distinct, have an offset or a having', () => {

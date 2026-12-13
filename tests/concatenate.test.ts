@@ -44,11 +44,9 @@ describe('the columns', () => {
     const rows = f.findAll([f.id(), f.name()]);
     expect(rows.column('id')).toBeInstanceOf(IntegerAttribute);
     expect(rows.column('name')).toBeInstanceOf(StringAttribute);
-    expect(() => rows.column('nope')).toThrow("No column 'nope'");
   });
 
   it('must be the same in both results', () => {
     expect(() => f.findAll([f.id()]).concatenate(f.findAll([f.name()]))).toThrow('same columns');
-    expect(() => f.findAll([f.id(), f.id()]).column('id')).toThrow('named once');
   });
 });

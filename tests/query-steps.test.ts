@@ -97,7 +97,7 @@ describe('the steps of a query', () => {
   });
 
   it('group by and having come before the steps that follow them', () => {
-    expect(() => rows(NAME, countAll() as never).limit(3).groupBy(NAME)).toThrow(/comes before distinct, orderBy, offset and limit/);
-    expect(() => rows(NAME).distinct().having(countAll().gt(1))).toThrow(/comes before distinct, orderBy, offset and limit/);
+    expect(() => rows(NAME, countAll() as never).limit(3).groupBy(NAME)).toThrow(/must come before distinct, order, offset and limit/);
+    expect(() => rows(NAME).distinct().having(countAll().gt(1))).toThrow(/must come before distinct, order, offset and limit/);
   });
 });

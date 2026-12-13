@@ -62,6 +62,8 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
+    (r'^(text_cut_at_a_single_position|text_cut_with_a_step_of_2|text_cut_with_a_step_of_minus_2)$',
+     'TypeScript has no index of a text (slice(1) is the range from 1, not the character at 1) and its slice has no step (reverse() reverses), so there is nothing to refuse'),
 ]
 
 
@@ -239,17 +241,19 @@ class Translator:
         base = self.expr(node['on'])
         key = node['key']
         if not isinstance(key, dict):
+            if isinstance(key, int) and not isinstance(key, bool):   # text[1]: a single position, which a slice of one end is in TypeScript
+                raise NotImplementedError(f'a position {key}')
             return f'{base}.column({self.expr(key)})'
-        start, stop, step = key['start'], key['stop'], key['step']
-        if step == -1 and start is None and stop is None:
+        if key['step'] == -1 and key['start'] is None and key['stop'] is None:
             return f'{base}.reverse()'
-        if start is not None and start < 0 and stop is None:
-            return f'{base}.right({-start})'
-        if start is None and stop is not None and stop >= 0:
-            return f'{base}.left({stop})'
-        if start is not None and start >= 0:
-            return f'{base}.substring({start})' if stop is None else f'{base}.substring({start}, {stop - start})'
-        raise NotImplementedError(f'a slice {key}')
+        if key['step'] is not None:   # JavaScript's slice has no step
+            raise NotImplementedError(f'a slice with a step {key}')
+        # text[a:b] is slice(a, b), as JavaScript's text.slice(a, b), with the ranges SQL cannot cut refused
+        return f'{base}.slice({self.expr(key["start"])}, {self.expr(key["stop"])})'
+
+    def visit_float(self, node) -> str:
+        """A number that is not finite, which the specs of an error give (a float of Python's is a number here)."""
+        return {'nan': 'Number.NaN', 'inf': 'Number.POSITIVE_INFINITY', '-inf': 'Number.NEGATIVE_INFINITY'}[node['value']]
 
     def visit_date(self, node) -> str:
         self.model_used.add('DateOnly')
@@ -310,7 +314,7 @@ class Translator:
             if kinds[0] != 'datetime':
                 raise NotImplementedError(json.dumps(node)[:200])
             return f'{left}.minus({right})'
-        if op == '+' and 'text' in kinds:
+        if op == '+' and 'text' in kinds and kinds[0] != 'number':   # a number plus text is arithmetic, which refuses the text
             if isinstance(left_node, str):   # "Company: " + f.name(): no column to call concat on
                 self.used.add('concat')
                 return f'concat({left}, {right})'
@@ -486,10 +490,8 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
         for spec in specs:
             name = spec['name']
             reason = unported_reason(name)
-            if reason is None and 'error' in spec:
-                reason = 'a spec of an error: the query is refused, and it has no rows to compare (data-finder error specs)'
             try:
-                query = query_source(translator, spec['query'], reason is not None)
+                query = query_source(translator, spec['query'], reason is not None or 'error' in spec)   # an error spec asks what the types of TypeScript refuse
             except (NotImplementedError, AssertionError, KeyError, ValueError) as error:
                 # not translated yet: the case stays, and fails, until the query can be written
                 print(f'!!! {suite}/{group}/{name}: not translated: {type(error).__name__} {str(error)[:150]}')
@@ -503,7 +505,7 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
         test_blocks.append(
             f"describe({js_str(group)}, () => {{\n  const f = new {finder_name}();\n\n"
             f"  for (const c of {variable}) {{\n"
-            f"    (c.expected.skip === undefined ? it : it.skip)(c.name, () => runExpectation(c.query(f), runner, c.expected));\n  }}\n}});\n"
+            f"    (c.expected.skip === undefined ? it : it.skip)(c.name, () => (c.expected.error === undefined ? runExpectation(c.query(f), runner, c.expected) : runError(() => c.query(f), c.expected)));\n  }}\n}});\n"
         )
         group_infos.append((group, variable, finder_name))
 
@@ -560,7 +562,7 @@ describe('trade specs do not depend on order', () => {{
         "import { describe, it, beforeAll, afterAll } from 'vitest';",
         "import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';",
         "import { registerDuckDb, DuckDbRunner } from '../duckdb-runner';",
-        f"import {{ runExpectation, type SpecCase{harness_extra} }} from '../spec-harness';",
+        f"import {{ runExpectation, runError, type SpecCase{harness_extra} }} from '../spec-harness';",
         "import { loadSuite } from '../spec-suites';",
     ]
     header += [f"import {{ {import_name(name)} }} from '{path}';" for name, path in sorted(imports.items())]
@@ -604,7 +606,7 @@ def spark_test(suite: str, banner: str, imports: dict[str, str], side_effects: s
     blocks = ''.join(
         f"describe({js_str(group)}, () => {{\n  const f = new {finder}();\n\n"
         f"  for (const c of {variable}) {{\n"
-        f"    (c.expected.skip === undefined && c.expected.skipSpark === undefined ? it : it.skip)"
+        f"    (c.expected.skip === undefined && c.expected.skipSpark === undefined && c.expected.error === undefined ? it : it.skip)"
         f"(c.name, () => runExpectation(c.query(f), runner, c.expected, 'spark'));\n  }}\n}});\n\n"
         for group, variable, finder in groups)
     setup = f"""
