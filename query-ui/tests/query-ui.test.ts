@@ -43,7 +43,9 @@ describe('the tree', () => {
   });
 
   it('knows which dates a start class needs, through the joins it can reach', () => {
-    expect(datesNeeded(OrgChartMappingMetadata, 'Employee', 3)).toEqual({ businessDate: false, processingTime: false });
+    // an employee reaches its level, which is a processing milestoned table
+    expect(datesNeeded(OrgChartMappingMetadata, 'Employee', 3)).toEqual({ businessDate: false, processingTime: true });
+    expect(datesNeeded(OrgChartMappingMetadata, 'Employee', 0)).toEqual({ businessDate: false, processingTime: false });
     expect(datesNeeded(FinanceMappingMetadata, 'Branch', 1)).toEqual({ businessDate: false, processingTime: true });
     expect(datesNeeded(FinanceMappingMetadata, 'Branch', 2).businessDate).toBe(true);
     expect(datesNeeded(FinanceMappingMetadata, 'Branch', 0)).toEqual({ businessDate: false, processingTime: false });

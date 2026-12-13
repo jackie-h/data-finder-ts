@@ -62,6 +62,30 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
+    (r'^(exists_of_a_bare_boolean_that_no_row_has|filter_by_not_is_settled|filter_by_not_of_a_settled_trade_under_100|join_on_a_bare_boolean|when_of_a_bare_boolean)$',
+     'a bare boolean column is a condition: BooleanAttribute is an Operation, and not(), and() and or() work on it (data-finder c028f6ff, b8c1e696, b095320e)'),
+    (r'^(expression_is_not_in|is_not_in_on_a_function_matches_a_missing_value|not_over_is_in_matches_a_missing_value|not_over_is_not_in_does_not_match_a_missing_value)$',
+     'NOT IN, and a NOT over IN, match a missing value, as in Legend (data-finder 5ed972af)'),
+    (r'^(a_datetime_column_is_compared_with_a_datetime_that_has_microseconds|a_timedelta_with_microseconds_is_added_to_a_datetime|add_microseconds_to_a_datetime|the_microsecond_of_a_datetime_column|the_microsecond_of_a_datetime_constant)$',
+     'microsecond() of a datetime, and a datetime that keeps its microseconds in the SQL (data-finder cb3d0d3a)'),
+    (r'^(the_hour_minute_and_second_of_a_datetime_column|valid_from_second)$',
+     'Spark and Oracle read the second of a datetime as a whole second (data-finder cdd78cb4)'),
+    (r'^(R2_app|R2_sys|a_function_of_a_datetime_constant_is_ordered_like_a_date|date_constant_difference|date_difference_counts_the_boundaries_crossed_2023-12-31_to_2024-01-01|date_difference_counts_the_boundaries_crossed_2024-02-29_to_2025-02-28|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-31|date_difference_counts_the_boundaries_crossed_2024-03-11_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-03-04|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-04-01|date_difference_counts_the_boundaries_crossed_2024-06-15_to_2024-06-15|date_difference_counts_the_boundaries_crossed_2025-01-06_to_2025-01-05|datetime_constant_difference|datetime_constant_moved|datetime_constant_parts|datetime_difference_counts_the_boundaries_crossed_080000_to_10_085959|datetime_difference_counts_the_boundaries_crossed_085959_to_10_090000|datetime_difference_counts_the_boundaries_crossed_090100_to_10_085900|datetime_difference_counts_the_boundaries_crossed_235959_to_01_000000|datetime_difference_counts_the_boundaries_crossed_235959_to_11_000000|diff_days|filter_on_a_difference|interval_against_a_datetime|the_date_of_a_datetime|the_hours_minutes_seconds_and_days_from_a_datetime_column_to_a_datetime|valid_from_diff_days|valid_from_diff_hours|valid_from_diff_minutes|valid_from_diff_seconds)$',
+     'Spark and Databricks write a datetime as TIMESTAMP_NTZ (data-finder ccd7a321)'),
+    (r'^(strip_removes_spaces_and_not_a_tab)$',
+     'Spark writes a tab and a quote in a string literal as an escape (data-finder 67ec9872)'),
+    (r'^(asin_and_acos_of_an_integer_modulo_two|cosine_distance_of_each_company|decimal_constant_functions|inner_product_of_each_company|integer_constant_functions|l2_distance_of_each_company|mod_of_a_decimal_is_never_negative|mod_of_integers_of_each_sign_is_never_negative|mod_operator|mod_price_by_10|nearest_in_each_category_is_a_rank_within_the_category|nearest_with_its_distance_selected|round_of_a_decimal_halfway_rounds_to_the_even_number|round_of_a_decimal_to_places_that_include_ties_and_tens|round_of_a_value_halfway_rounds_to_the_even_number|round_of_an_integer_to_the_tens|round_price_no_decimals|round_price_one_decimal|the_type_of_a_power_of_an_integer|trigonometric_and_exponential_functions)$',
+     'mod is never negative and round goes to the even number on a tie (data-finder 57ea3e1f)'),
+    (r'^(a_running_all_and_any_of_booleans_in_each_account|all_and_any_leave_out_a_missing_value|all_and_any_of_a_condition_per_group|all_and_any_of_a_group_of_only_missing_values_are_the_identity|all_and_any_of_no_rows_are_the_identity)$',
+     'all() and any() of no rows, or of only missing values, are the identities of AND and OR (data-finder 69395afa)'),
+    (r'^(having_on_the_upper_case_of_joined_text|the_upper_case_of_joined_text_in_a_select)$',
+     'a function of the joined text of a group, in a HAVING or a column (data-finder d75da572)'),
+    (r'^(a_combined_condition_as_a_column|a_comparison_as_a_column|a_comparison_with_a_missing_value_is_false|a_condition_on_a_double_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|a_condition_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|an_equality_and_an_inequality_of_a_missing_value_are_columns|contains_starts_with_and_ends_with_of_text_with_a_quote|every_kind_of_condition_on_a_missing_value_is_false_as_a_column|two_date_columns_compared|two_datetime_columns_compared|two_decimal_columns_compared|two_double_columns_compared|two_integer_columns_compared|two_integer_columns_compared_as_they_were)$',
+     'a condition as a column is true or false for every row, never missing (data-finder ecd7a32a)'),
+    (r'^(when_of_an_exists)$',
+     'the tables of a subquery in a CASE are numbered after the ones of its outer query'),
+    (r'^(an_ancestor_nothing_projects_is_pinned_too|each_trade_sees_the_account_applicable_when_it_was_recorded|filter_on_a_joined_column|filter_on_a_root_column|grouped_view_groups_by_the_validity_columns_too|view_of_root_columns_adds_the_validity_columns)$',
+     'the specs of a view record the statements an engine runs to create it, such as CREATE SCHEMA, and not only its SELECT (data-finder f64949b8)'),
 ]
 
 
@@ -411,6 +435,16 @@ def mapping_dir(mapping_file: str) -> str:
     return mapping_file.replace('.md', '').replace('_mapping', '')
 
 
+# the finder an alias stands for, where two mappings have a class of one name
+ALIAS_OF: dict[str, str] = {}
+
+
+def import_name(name: str) -> str:
+    """What an import of a finder says: the finder class, `as` the name it goes by when two mappings have a class of one name."""
+    real = ALIAS_OF.get(name, name)
+    return name if real == name else f'{real} as {name}'
+
+
 def case_module_name(suite: str) -> str:
     return suite.replace('_', '-')
 
@@ -459,7 +493,15 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
         for rcm in mapping.mappings:
             path = f'../generated_examples/{directory}/{rcm.clazz.name}Finder'
             if rcm.clazz.name + 'Finder' == finder_name:
-                imports[finder_name] = path
+                # two mappings can have a class of one name (orgchart and orgchart_keyless): the second is imported under another name
+                taken = imports.get(finder_name)
+                if taken is not None and taken != path:
+                    alias = finder_name + '_' + ''.join(w.capitalize() for w in directory.split('_'))
+                    imports[alias] = path
+                    ALIAS_OF[alias] = finder_name
+                    finder_name = alias
+                else:
+                    imports[finder_name] = path
             else:
                 side_effects.add(path)   # registers the finder so reverse associations resolve
         cases = []
@@ -525,8 +567,8 @@ describe('trade specs do not depend on order', () => {{
         cases_header.append(f"import {{ {', '.join(sorted(translator.model_used))} }} from '../../../src/model/relational';")
     if translator.used:
         cases_header.append(f"import {{ {', '.join(sorted(translator.used))} }} from '../../../src/datafinder';")
-    cases_header += [f"import type {{ {name} }} from '../{path}';" for name, path in sorted(imports.items())]
-    group_entries = ''.join(f"  {js_str(group)}: {{ finder: {js_str(finder)}, cases: {variable} }},\n" for group, variable, finder in group_infos)
+    cases_header += [f"import type {{ {import_name(name)} }} from '../{path}';" for name, path in sorted(imports.items())]
+    group_entries = ''.join(f"  {js_str(group)}: {{ finder: {js_str(ALIAS_OF.get(finder, finder))}, cases: {variable} }},\n" for group, variable, finder in group_infos)
     cases_src = ('\n'.join(cases_header) + '\n\n' + '\n'.join(case_blocks)
                  + f"\n/** Every spec group of this suite, with the name of the finder class it runs on. */\n"
                  f"export const SPEC_GROUPS = {{\n{group_entries}}};\n")
@@ -541,7 +583,7 @@ describe('trade specs do not depend on order', () => {{
         f"import {{ runExpectation, type SpecCase{harness_extra} }} from '../spec-harness';",
         "import { loadSuite } from '../spec-suites';",
     ]
-    header += [f"import {{ {name} }} from '{path}';" for name, path in sorted(imports.items())]
+    header += [f"import {{ {import_name(name)} }} from '{path}';" for name, path in sorted(imports.items())]
     header += [f"import '{path}';" for path in sorted(side_effects)]
     header += [f"import {{ {', '.join(variables)} }} from './cases/{case_module_name(suite)}';"]
     setup = f"""
@@ -576,7 +618,7 @@ def spark_test(suite: str, banner: str, imports: dict[str, str], side_effects: s
         "import { runExpectation } from '../../spec-harness';",
         "import { loadSuite } from '../../spec-suites';",
     ]
-    header += [f"import {{ {name} }} from '../{path}';" for name, path in sorted(imports.items())]
+    header += [f"import {{ {import_name(name)} }} from '../{path}';" for name, path in sorted(imports.items())]
     header += [f"import '../{path}';" for path in sorted(side_effects - set(imports.values()))]
     header += [f"import {{ {', '.join(sorted(variable for _, variable, _ in groups))} }} from '../cases/{case_module_name(suite)}';"]
     blocks = ''.join(

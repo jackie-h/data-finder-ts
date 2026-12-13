@@ -22,6 +22,7 @@ _MAPPINGS = [
     'finance_mapping_embedded.md',
     'orgchart_mapping.md',
     'orgchart_inheritance_mapping.md',
+    'orgchart_keyless_mapping.md',
     'companies_mapping.md',
     'diamond_mapping.md',
     'null_end_milestoning_mapping.md',
