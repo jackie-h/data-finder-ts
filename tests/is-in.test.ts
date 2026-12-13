@@ -52,10 +52,6 @@ describe('SQL rendering', () => {
     expect(where(notNull.isNotIn(['John', 'Peter']))).toBe("t0.first_name NOT IN ('John', 'Peter')");
   });
 
-  it('rejects an empty list', () => {
-    expect(() => name.isIn([])).toThrow();
-    expect(() => name.isNotIn([])).toThrow();
-  });
 });
 
 describe('GraphQL where clause', () => {

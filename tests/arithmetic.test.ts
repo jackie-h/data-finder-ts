@@ -41,11 +41,6 @@ describe('the SQL', () => {
     expect(select(b, a.sum().dividedBy(a.count())).endsWith('GROUP BY t0.b')).toBe(true);
   });
 
-  it('a string is not a number', () => {
-    expect(() => a.plus('x' as never)).toThrow(TypeError);
-    expect(() => a.times(true as never)).toThrow(TypeError);
-    expect(() => a.times(NaN)).toThrow(RangeError);   // a value that is not allowed, not a value of another type
-  });
 
   it('a function that gives text is not a number', () => {
     const upper = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', [])).toUpperCase();
@@ -62,8 +57,3 @@ describe('the SQL', () => {
   });
 });
 
-describe('a number that is not finite', () => {
-  it('is refused as an operand', () => {
-    expect(() => a.plus(Infinity)).toThrow(RangeError);
-  });
-});

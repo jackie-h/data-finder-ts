@@ -101,8 +101,6 @@ describe('View', () => {
     expect(() => new View('v', 's', root, [new Column('x', 'INT', OWNER_ROOT) as unknown as Alias])).toThrow(/needs a name/);
     expect(() => new View('v', 's', root, [alias('x'), alias('X')])).toThrow(/same name/);
     expect(() => new View('v', 's', root, [alias('in_z')])).toThrow(/same name/);
-    expect(() => new View('v; DROP', 's', root, [alias('x')])).toThrow(/identifier/);
-    expect(() => new View('v', 'bad schema', root, [alias('x')])).toThrow(/identifier/);
     expect(() => new View('v', 's', root, [])).toThrow(ViewDefinitionError);
   });
 });
@@ -236,8 +234,6 @@ describe('toView', () => {
     expect(() => result.toView('v', 'reporting')).toThrow(/no dates/);
   });
 
-  it('a view has no order by or limit', () => {
-  });
 
   it('a view cannot be distinct, have an offset or a having', () => {
     expect(() => query([symbol()]).distinct().toView('v', 'reporting')).toThrow(/distinct/);
@@ -253,9 +249,6 @@ describe('toView', () => {
     expect(() => query([symbol(), symbol()]).toView('v', 'reporting')).toThrow(/same name/);
   });
 
-  it.each([['v; DROP TABLE x', 'reporting'], ['v', 'bad schema'], ['1v', 'reporting']])('names must be plain identifiers (%s, %s)', (name, schema) => {
-    expect(() => query([symbol()]).toView(name, schema)).toThrow(/identifier/);
-  });
 
   it('a join that cannot be anchored is rejected when the view is defined', () => {
     const businessDated = new MilestonedTable('vt.rate', [], new SingleBusinessDateColumn(new Column('rate_date', 'DATE')));

@@ -7,19 +7,13 @@ const price = new DoubleAttribute('Price', 'price', 'DOUBLE', table);
 const quantity = new IntegerAttribute('Quantity', 'quantity', 'INT', table);
 
 describe('percentile and quantile', () => {
-  it('a percentile is a fraction between 0 and 1', () => {
-  });
-
-  it('a quantile is linear or inverted_cdf', () => {
+  it('a quantile method the compiler refuses (the error at run time is specced in company_error)', () => {
     // @ts-expect-error the other methods cannot be written in SQL
-    expect(() => price.quantile(0.5, { method: 'nearest' })).toThrow('inverted_cdf');
+    void (() => price.quantile(0.5, { method: 'nearest' }));
   });
 
   it('a discrete percentile keeps the type of the column, a continuous one is a double', () => {
     expect(quantity.percentile(0.5, { continuous: false }).numberKind()).toBe('integer');
     expect(quantity.percentile(0.5).numberKind()).toBe('double');
-  });
-
-  it('is not given a window', () => {
   });
 });

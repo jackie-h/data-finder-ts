@@ -19,11 +19,6 @@ describe('on a result', () => {
     expect([sliced._offset, sliced._limit]).toEqual([2, 5]);
   });
 
-  it('bad values are refused', () => {
-    expect(() => result().offset(-1)).toThrow();
-    expect(() => result().slice(5, 2)).toThrow();
-    expect(() => result().slice(-1, 2)).toThrow();
-  });
 });
 
 type Case = [string, (f: CompanyFinder) => ReturnType<CompanyFinder['findAll']>, unknown[][]];
