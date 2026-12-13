@@ -17,7 +17,7 @@ from model.mapping import (
 )
 from model.relational import (
     AggregateOperation, Alias, ArithmeticOperation, BooleanConstantOperation, CaseOperation, Column, ComparisonOperation,
-    ConcatOperation, CountAllOperation, DecimalConstantOperation, FloatConstantOperation, InOperation,
+    ConcatOperation, CountAllOperation, DecimalConstantOperation, DoubleConstantOperation, InOperation,
     IntegerConstantOperation, IsNotNullOperation, IsNullOperation, LogicalOperation, NamedRelation, NoOperation,
     NotInOperation, NotOperation, QueryExpression, QuerySpecification, ScalarFunctionOperation, StringConstantOperation,
     Table, TableAlias, UnionOperation, query_of,
@@ -118,7 +118,7 @@ def condition_code(op, self_join: bool = False) -> str:
             return f"new StringConstantOperation({js_string(node.value)})"
         if isinstance(node, DecimalConstantOperation):   # from its digits, as text
             return f"new DecimalConstantOperation(new Decimal('{node.value:f}'))"
-        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation)):
+        if isinstance(node, (IntegerConstantOperation, DoubleConstantOperation)):
             return f"new {type(node).__name__}({node.value})"
         raise ValueError(f"A join condition cannot be generated from {node!r}")
 
@@ -201,7 +201,7 @@ class _QueryCode:
             return f"new BooleanConstantOperation({'true' if node.value else 'false'})"
         if isinstance(node, DecimalConstantOperation):   # from its digits, as text
             return f"new DecimalConstantOperation(new Decimal('{node.value:f}'))"
-        if isinstance(node, (IntegerConstantOperation, FloatConstantOperation)):
+        if isinstance(node, (IntegerConstantOperation, DoubleConstantOperation)):
             return f"new {type(node).__name__}({node.value})"
         raise ValueError(f"A query cannot be generated from {node!r}")
 
@@ -535,12 +535,12 @@ def get_used_attr_types(rcm) -> list:
 
 
 def _mapping_to_class_name(name: str) -> str:
-    parts = re.split(r'[\s_]+', name)
+    parts = re.split(r'[\W_]+', name)
     return ''.join(p[0].upper() + p[1:] for p in parts if p) + 'Context'
 
 
 def _mapping_to_filename(name: str) -> str:
-    parts = re.split(r'[\s_]+', name)
+    parts = re.split(r'[\W_]+', name)
     return ''.join(p[0].upper() + p[1:] for p in parts if p) + 'Context.ts'
 
 
@@ -652,6 +652,7 @@ def generate(mapping: Mapping, output_directory: str):
 
     queries_module = _mapping_to_filename(mapping.name).replace('Context.ts', 'Queries')
     shared_context = dict(
+        registry_scope=_mapping_to_class_name(mapping.name),
         queries_module=queries_module if has_queries(mapping) else '',
         query_constants=query_constants(mapping),
         main_query=main_query,

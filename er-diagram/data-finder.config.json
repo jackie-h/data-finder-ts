@@ -34,6 +34,7 @@
     "mappings/null_end_milestoning_mapping.md",
     "mappings/orgchart_mapping.md",
     "mappings/orgchart_inheritance_mapping.md",
+    "mappings/orgchart_keyless_mapping.md",
     "mappings/people_denormalised_mapping.md",
     "mappings/business_range_mapping.md",
     "mappings/processing_snapshot_mapping.md",

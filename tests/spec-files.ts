@@ -59,12 +59,9 @@ function duration(text: string): Interval {
 
 /** One cell as a value of its type, in the names of the model: `Integer`, `Double`, `String[0..1]`, `Date`, ... */
 function value({ text, quoted }: Cell, type: string): unknown {
-  const optional = type.endsWith('[0..1]');
   const base = type.replace('[0..1]', '');
-  if (text === '' && !quoted) {
-    if (!optional) throw new Error(`A missing value in a column that is not optional: ${type}`);
-    return null;
-  }
+  // an empty cell with no quotes is a missing value whatever the type says, as Python's typed_csv reads it
+  if (text === '' && !quoted) return null;
   switch (base) {
     case 'Integer': return Number.parseInt(text, 10);
     case 'Double': case 'Float': case 'Decimal': return Number(text);

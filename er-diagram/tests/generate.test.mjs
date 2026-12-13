@@ -221,7 +221,7 @@ test("e2e: a database has a flowchart with a clickable box per schema", () => {
   assert.match(flow, /click s0 href "finance_mapping__database__ref_data.html"/);
   assert.match(flow, /click s1 href "finance_mapping__database__trading.html"/);
   assert.match(read("finance_mapping__database.html"), /finance_mapping__database__all.html/);
-  assert.match(read("orgchart_mapping__database.mmd"), /s0\["<b>hr<\/b><br\/>2 tables"\]/);   // a single schema is still a box
+  assert.match(read("orgchart_mapping__database.mmd"), /s0\["<b>hr<\/b><br\/>5 tables"\]/);   // a single schema is still a box
 });
 
 test("e2e: finance database: each schema has its own page with PK/FK columns; a table in the other schema is a stub", () => {
