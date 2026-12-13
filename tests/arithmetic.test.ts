@@ -1,13 +1,5 @@
-/** Arithmetic between numeric columns. Mirrors TestArithmetic and the Python finance numeric specs. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import './generated_examples/finance/AccountFinder';
-import './generated_examples/finance/BranchFinder';
-import './generated_examples/finance/ContractualPositionFinder';
-import './generated_examples/finance/InstrumentFinder';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
+/** Arithmetic between numeric columns. Arithmetic of aggregates and of functions, and a filter on an expression, are specced in finance and companies. */
+import { describe, it, expect } from 'vitest';
 import { constant } from '../src/datafinder';
 import { toSql } from '../src/datafinder/sql-generator';
 import { DoubleAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
@@ -45,11 +37,6 @@ describe('the SQL', () => {
     expect(one(expression)).toBe(expected);
   });
 
-  it('aggregates and functions are operands', () => {
-    expect(select(a.sum().times(2))).toBe('SELECT SUM(t0.a) * 2 AS "Expression" FROM t AS t0');
-    expect(select(a.abs().plus(b))).toBe('SELECT ABS(t0.a) + t0.b AS "Expression" FROM t AS t0');
-  });
-
   it('is grouped by the other columns when it holds an aggregate', () => {
     expect(select(b, a.sum().dividedBy(a.count())).endsWith('GROUP BY t0.b')).toBe(true);
   });
@@ -72,30 +59,6 @@ describe('the SQL', () => {
     expect(toSql(null, null, [a], new Table('t', [new Column('a', 'DOUBLE', new Table('t', []))]), a.times(2).gte(8)).split(' WHERE ')[1]).toBe('t0.a * 2 >= 8');
     expect(toSql(null, null, [a], new Table('t', [new Column('a', 'DOUBLE', new Table('t', []))]), new NoOperation(), [a.times(2).descending()]))
       .toContain('ORDER BY t0.a * 2 DESC');
-  });
-});
-
-describe('filtering on arithmetic', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new CompanyFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  it('comparing two expressions', async () => {
-    const rows = await f.findAll([f.id()], f.name().length().gt(f.category().length().plus(1))).orderBy(f.id().ascending()).toRows();
-    expect(rows.map(r => Number(r[0]))).toEqual([2, 4, 5]);
-  });
-
-  it('combined with another filter', async () => {
-    const rows = await f.findAll([f.id()], f.name().toUpperCase().eq('DELTA LTD').or(f.id().times(1).eq(1))).orderBy(f.id().ascending()).toRows();
-    expect(rows.map(r => Number(r[0]))).toEqual([1, 5]);
   });
 });
 
