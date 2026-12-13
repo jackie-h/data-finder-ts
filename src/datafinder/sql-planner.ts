@@ -4,7 +4,7 @@
  * `sql-strings` writes that query.
  */
 import { Attribute } from './attribute';
-import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
+import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, BooleanConstantOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
 import { milestoningColumnsOf } from '../model/milestoning';
 import { POSTGRES } from './dialect';
 import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, askedWithDates, mapOperation, reachesToMany, DISTINCT, taken, unaliased } from './sql-query-builder';
@@ -138,7 +138,7 @@ export class QueryPlanner {
    */
   private _groupByFor(query: QuerySpecification): RelationalOperationElement[] {
     if (query.groupBy.length > 0) {
-      return query.groupBy.map(g => this._rewriteOperation(g));   // a column, or an expression as a year of a date
+      return query.groupBy.map(g => this._known(g, this._rewriteOperation(g)));   // a column, or an expression as a year of a date
     }
     const aggregates = query.columns.filter(containsAggregate);
     if (aggregates.length === 0) return [];
@@ -272,6 +272,31 @@ export class QueryPlanner {
         right ?? new NotOperation(op.right));
     }
     return null;
+  }
+
+  /**
+   * Whether a condition can be neither true nor false, because a value it compares is missing (SQL gives NULL). As a column of the result a condition is true or
+   * false for every row, so one that can be unknown is written `CASE WHEN c THEN TRUE ELSE FALSE END`: a missing value is not equal to a value, and is not less
+   * or greater than one, as it is not in a filter, where such a row is left out.
+   */
+  private _mayBeUnknown(op: RelationalOperationElement): boolean {
+    if (op instanceof LogicalOperation) return this._mayBeUnknown(op.left) || this._mayBeUnknown(op.right);
+    if (op instanceof NotOperation) return this._mayBeUnknown(op.element);
+    if (op instanceof ComparisonOperation) return this._valueMayBeMissing(op.left) || this._valueMayBeMissing(op.right);
+    if (op instanceof InOperation || op instanceof NotInOperation) return this._valueMayBeMissing(op.element);
+    return false;   // an EXISTS, a test of a null, a boolean column read as it is
+  }
+
+  /** Whether a value compared can be missing: a constant cannot, and a condition is missing when it is unknown. */
+  private _valueMayBeMissing(op: RelationalOperationElement): boolean {
+    if (op instanceof ConstantOperation) return false;
+    return isCondition(op) ? this._mayBeUnknown(op) : this._mayBeMissing(op);
+  }
+
+  /** `planned` (the planned form of the condition `original`) as `CASE WHEN planned THEN TRUE ELSE FALSE END` when it can be unknown. */
+  private _known(original: RelationalOperationElement, planned: RelationalOperationElement): RelationalOperationElement {
+    return isCondition(original) && this._mayBeUnknown(original)
+      ? new CaseOperation(planned, new BooleanConstantOperation(true), new BooleanConstantOperation(false)) : planned;
   }
 
   /** Whether `op` can be missing: a column that is nullable, or read through a join that can leave it out, can; a count cannot; anything else is taken to. */
@@ -418,7 +443,7 @@ export class QueryPlanner {
     } else if (col instanceof DateTruncOperation) {
       this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? findColumn(col).column.name));
     } else if (isCondition(col)) {
-      this._select.push(new Alias(this._condition(this._guarded(col)), 'Expression'));
+      this._select.push(new Alias(this._known(col, this._condition(this._guarded(col))), 'Expression'));
     } else if (col instanceof ConstantOperation) {
       this._select.push(new Alias(col, 'Constant'));
     } else if (col instanceof CountAllOperation) {

@@ -70,13 +70,13 @@ describe('alias of a condition', () => {
   it('a condition can be named', () => {
     const sql = toSql(null, null, [a.isNull().alias('Missing'), a.isNotNull().alias('There'), b.gt(1).alias('Big'),
       a.isIn(['x']).alias('Listed')], table, new NoOperation());
-    expect(sql).toBe(`SELECT t0.a IS NULL AS "Missing",t0.a IS NOT NULL AS "There",t0.b > 1 AS "Big",` +
-      `t0.a IN ('x') AS "Listed" FROM t AS t0`);
+    expect(sql).toBe(`SELECT t0.a IS NULL AS "Missing",t0.a IS NOT NULL AS "There",CASE WHEN t0.b > 1 THEN TRUE ELSE FALSE END AS "Big",` +
+      `CASE WHEN t0.a IN ('x') THEN TRUE ELSE FALSE END AS "Listed" FROM t AS t0`);
   });
 
   it('a combined condition and a CASE can be named', () => {
     expect(toSql(null, null, [b.gt(1).or(b.lt(0)).alias('Odd')], table, new NoOperation()))
-      .toBe('SELECT t0.b > 1 OR t0.b < 0 AS "Odd" FROM t AS t0');
+      .toBe('SELECT CASE WHEN t0.b > 1 OR t0.b < 0 THEN TRUE ELSE FALSE END AS "Odd" FROM t AS t0');
   });
 });
 

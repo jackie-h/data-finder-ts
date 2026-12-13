@@ -15,26 +15,26 @@ const sql = (...columns: (Attribute | RelationalOperationElement)[]) =>
 
 describe('a condition as a column', () => {
   it('a comparison', () => {
-    expect(sql(a.gt(3))).toBe('SELECT t0.a > 3 AS "Expression" FROM t AS t0');
+    expect(sql(a.gt(3))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
   });
 
   it('and, or and null checks', () => {
     expect(sql(a.eq(1).or(b.eq('x')).and(a.gt(0)), b.isNull(), b.isNotNull())).toBe(
-      `SELECT (t0.a = 1 OR t0.b = 'x') AND t0.a > 0 AS "Expression",t0.b IS NULL AS "Expression",` +
+      `SELECT CASE WHEN (t0.a = 1 OR t0.b = 'x') AND t0.a > 0 THEN TRUE ELSE FALSE END AS "Expression",t0.b IS NULL AS "Expression",` +
       `t0.b IS NOT NULL AS "Expression" FROM t AS t0`);
   });
 
   it('isIn', () => {
-    expect(sql(a.isIn([1, 2]))).toBe('SELECT t0.a IN (1, 2) AS "Expression" FROM t AS t0');
+    expect(sql(a.isIn([1, 2]))).toBe('SELECT CASE WHEN t0.a IN (1, 2) THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
   });
 
   it('next to a plain column', () => {
-    expect(sql(a, a.gt(3))).toBe('SELECT t0.a AS "A",t0.a > 3 AS "Expression" FROM t AS t0');
+    expect(sql(a, a.gt(3))).toBe('SELECT t0.a AS "A",CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
   });
 
   it('can be named', () => {
-    expect(sql(a.gt(3).alias('Big'))).toBe('SELECT t0.a > 3 AS "Big" FROM t AS t0');
-    expect(sql(new Alias(a.gt(3), 'Big'))).toBe('SELECT t0.a > 3 AS "Big" FROM t AS t0');
+    expect(sql(a.gt(3).alias('Big'))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Big" FROM t AS t0');
+    expect(sql(new Alias(a.gt(3), 'Big'))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Big" FROM t AS t0');
   });
 });
 
