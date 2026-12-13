@@ -329,7 +329,49 @@ handle(AggregateOperation, (node, d) => {
   return call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), boolean ? d.booleanArgument(element) : element) + over(node.window, d);
 });
 
+/**
+ * The modulo as it is defined in mathematics, never negative and less than the divisor (`-7 mod 3` is 2, as Legend's `mod` has it): SQL's MOD takes the sign
+ * of the dividend, so the remainder (between minus the divisor and the divisor) is brought into range by adding the divisor and taking the remainder again.
+ * The divisor's sign does not matter: the result is the same for 3 and -3.
+ */
+function euclideanMod(value: string, divisor: number, d: SqlDialect): string {
+  return d.mod(d.mod(value, String(divisor)) + ` + ${divisor}`, String(divisor));
+}
+
+/**
+ * Round to `secondArg` decimal places (none, if omitted), a value halfway between two numbers to the even one (`round(2.5)` is 2 and `round(3.5)` is 4), as
+ * Legend and IEEE 754 do. SQL's ROUND takes it away from zero (and PostgreSQL's takes a double to the even one but a decimal away from zero), and what rounds
+ * to the even one is not spelled the same in the databases that have it (ROUND_EVEN, BROUND, ROUNDBANKERS), so it is written with FLOOR, which they all
+ * have: the value scaled to a whole number of places, `s`, is rounded up, `n = FLOOR(s + 0.5)`, and a tie (`s` a half more than a whole number) whose `n` is
+ * odd goes one down instead.
+ */
+function roundHalfEven(node: ScalarFunctionOperation, d: SqlDialect): string {
+  const places = node.secondArg ?? 0;
+  const value = operand(node.element, d);
+  const kind = (node as { numberKind?: () => string }).numberKind?.();
+  const integer = kind === 'integer', decimal = kind === 'decimal';
+  if (integer && places >= 0) return value;   // a whole number has no places after the point to round
+  const scale = 10 ** Math.abs(places);
+  // a decimal stays a decimal, with decimal literals: some databases read a fraction as a float, and DuckDB divides a decimal to a double
+  const literal = (text: string, digits: number) => decimal ? cast(`'${text}'`, `DECIMAL(${digits}, ${digits})`) : text;
+  const half = literal('0.5', 1);
+  let scaled: string;
+  if (integer) scaled = `(${cast(value, d.doubleType)} / ${scale})`;   // the places before the point: through a double, which holds a whole number up to 2^53 exactly, as the integer division would truncate
+  else if (places === 0) scaled = value;
+  else if (places > 0) scaled = `(${value} * ${scale})`;
+  else scaled = decimal ? `(${value} * ${literal('0.' + '0'.repeat(-places - 1) + '1', -places)})` : `(${value} / ${scale})`;
+  const up = `FLOOR(${scaled} + ${half})`;
+  const even = `(${up} - ${caseSql(undefined, [[`${scaled} - FLOOR(${scaled}) = ${half} AND FLOOR(${up} * ${half}) * 2 <> ${up}`, '1']], '0')})`;
+  if (places > 0) return decimal ? `(${even} * ${literal('0.' + '0'.repeat(places - 1) + '1', places)})` : `(${even} / ${scale})`;
+  if (places < 0) return integer ? cast(`(${even} * ${scale})`, 'BIGINT') : `(${even} * ${scale})`;
+  return even;
+}
+
 handle(ScalarFunctionOperation, (node, d) => {
+  if (node.func === ScalarFunction.MOD && Number.isInteger(node.secondArg) && node.secondArg !== 0) {
+    return euclideanMod(operand(node.element, d), Math.abs(node.secondArg!), d);
+  }
+  if (node.func === ScalarFunction.ROUND && node.extraArgs.length === 0) return roundHalfEven(node, d);
   const element = toSqlString(node.element, d);
   if (node.func === ScalarFunction.DAY_NAME) {
     // the name of the day is spelled out, as there is no standard function for it

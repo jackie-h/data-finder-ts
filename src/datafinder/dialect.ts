@@ -69,7 +69,7 @@ export interface SqlDialect {
   /** `element` is not in the list `values` (SQL, in brackets). */
   notIn(element: string, values: string): string;
 
-  /** The remainder of `left` divided by `right`. */
+  /** The remainder of `left` divided by `right`; `left` may be a sum, which a `%` form puts in brackets. */
   mod(left: string, right: string): string;
 
   /** The type of a whole number that a day count is cast to. */

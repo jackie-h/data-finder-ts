@@ -37,7 +37,7 @@ export const DUCKDB: SqlDialect = {
   truncPart: part => part.toUpperCase(),
   exists: select => `EXISTS(${select})`,
   functionName: name => ({ CEILING: 'CEIL', VAR_SAMP: 'VARIANCE' } as Record<string, string>)[name] ?? name,
-  mod: (left, right) => `${left} % ${right}`,
+  mod: (left, right) => (left.includes(' + ') ? `(${left}) % ${right}` : `${left} % ${right}`),
   extractPart: part => (part === 'DOY' ? 'DAYOFYEAR' : part),
   extractSecond: element => `EXTRACT(SECOND FROM ${element})`,
   extractMicrosecond: element => `EXTRACT(MICROSECOND FROM ${element}) % 1000000`,

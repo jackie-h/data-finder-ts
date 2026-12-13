@@ -32,7 +32,7 @@ export const DATABRICKS: SqlDialect = {
   truncPart: part => part.toUpperCase(),
   exists: select => `EXISTS(${select})`,
   functionName: name => ({ CEILING: 'CEIL', VAR_SAMP: 'VARIANCE' } as Record<string, string>)[name] ?? name,
-  mod: (left, right) => `${left} % ${right}`,
+  mod: (left, right) => (left.includes(' + ') ? `(${left}) % ${right}` : `${left} % ${right}`),
   // Spark spells the ISO day of the week DOW_ISO
   isoDayOfWeek: expression => `EXTRACT(DOW_ISO FROM ${expression})`,
   // the Postgres forms, where Spark does what Postgres does not: the seconds between two timestamps are UNIX_SECONDS (a timestamp minus a
