@@ -42,7 +42,9 @@ abstract class FunctionResult extends ScalarFunctionOperation {
 }
 
 /** A function result that gives text, which has the string functions too: `f.name().toUpperCase().length()`. Compared for equality with text, as a text column is, and has no order. */
-export class StringFunctionOperation extends FunctionResult {}
+export class StringFunctionOperation extends FunctionResult {
+  valueKind(): string { return 'text'; }
+}
 
 /** A function result that gives a number, which has the numeric functions too. The kinds are below. */
 export abstract class NumericFunctionOperation extends FunctionResult {

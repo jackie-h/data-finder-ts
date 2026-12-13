@@ -75,6 +75,7 @@ abstract class MinMax<A extends AggregateOperation> {
 }
 
 export class StringAttribute extends Attribute {
+  valueKind(): string { return 'text'; }
   aggregateKind(): AggregateConstructor<StringAggregateOperation> { return StringAggregateOperation; }
 
   declare readonly valueType?: string;
@@ -141,6 +142,7 @@ export interface StringAttribute extends MinMax<StringAggregateOperation>, Strin
 applyMixins(StringAttribute, [MinMax, StringFunctions]);
 
 export abstract class NumericAttribute<A extends AggregateOperation = AggregateOperation> extends Attribute {
+  valueKind(): string { return 'number'; }
   declare readonly valueType?: number;
 
   constructor(
@@ -367,6 +369,7 @@ export interface IntegerAttribute extends NumericFunctions<IntegerFunctionOperat
 applyMixins(IntegerAttribute, [NumericFunctions, Arithmetic]);
 
 export class BooleanAttribute extends Attribute implements ReadsAsCondition {
+  valueKind(): string { return 'boolean'; }
   declare readonly valueType?: boolean;
 
   /** A boolean column is a condition as it stands: it holds where it is true. */
@@ -435,6 +438,7 @@ function temporalConstant(value: Date | string): DateConstantOperation | DateTim
 }
 
 export class DateAttribute extends Attribute {
+  valueKind(): string { return 'date or datetime'; }
   aggregateKind(): AggregateConstructor<DateAggregateOperation> { return DateAggregateOperation; }
 
   declare readonly valueType?: DateValue;
@@ -487,6 +491,7 @@ export class DateAttribute extends Attribute {
 }
 
 export class DateTimeAttribute extends Attribute {
+  valueKind(): string { return 'date or datetime'; }
   aggregateKind(): AggregateConstructor<DateTimeAggregateOperation> { return DateTimeAggregateOperation; }
 
   declare readonly valueType?: DateValue;

@@ -1,6 +1,8 @@
 import {
   Column,
   MISSING_IN_LIST,
+  checkComparable,
+  checkListKinds,
   EMPTY_LIST,
   Relation,
   ComparisonOperation,
@@ -153,8 +155,12 @@ export abstract class Attribute implements Aliasable {
     return new IsNotNullOperation(this.cwj());
   }
 
+  /** What this column holds, for a check that a comparison is of one type (see `valueKind`); a typed attribute says. */
+  valueKind(): string | undefined { return undefined; }
+
   /** A comparison of this column with a value, or with another column or an expression: `f.price().gt(f.cost().times(1.075))`. */
   protected compared(operator: ComparisonOperator, value: unknown, constant: () => ConstantOperation): ComparisonOperation {
+    checkComparable(this, value);
     const other = value instanceof Attribute || value instanceof RelationalOperationElement;
     return new ComparisonOperation(this.cwj(), operator, other ? comparandOperand(value as Comparand) : constant());
   }
@@ -166,6 +172,7 @@ export abstract class Attribute implements Aliasable {
 
   private _constants(values: readonly AttributeValue[]): ConstantOperation[] {
     if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
+    checkListKinds(this, values);
     const constants = values.map(v => this.toConstant(v));
     if (constants.length === 0) throw new Error(EMPTY_LIST);
     return constants;
