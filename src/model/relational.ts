@@ -494,7 +494,7 @@ export class WindowFunctionOperation extends UnaryOperation implements Sortable 
     readonly func: WindowFunction,
     readonly displayName?: string,
     readonly secondArg?: number,
-    readonly extraArgs: (string | number)[] = [],
+    readonly extraArgs: (string | number | boolean | Date)[] = [],
     readonly window?: WindowSpecification,
   ) { super(element as RelationalOperationElement); }
 

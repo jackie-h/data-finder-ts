@@ -486,6 +486,8 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
         for spec in specs:
             name = spec['name']
             reason = unported_reason(name)
+            if reason is None and 'error' in spec:
+                reason = 'a spec of an error: the query is refused, and it has no rows to compare (data-finder error specs)'
             try:
                 query = query_source(translator, spec['query'], reason is not None)
             except (NotImplementedError, AssertionError, KeyError, ValueError) as error:

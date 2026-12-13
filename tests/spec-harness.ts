@@ -68,6 +68,8 @@ export const ts = (iso: string): Temporal => new Temporal(iso);
 export interface Expectation {
   columns: string[];
   rows: unknown[][];
+  /** The query is refused, with an error of this kind (`value` or `type`, as Python's ValueError and TypeError) and this message (Python's). */
+  error?: { kind: string; message: string };
   /** The full SQL the finder writes (the `.sql` file of the spec in the DuckDB SQL package). */
   sql?: string;
   /** The SQL Python sends to Spark (the `.sql` file of the spec in the Spark SQL package), which ours is compared with exactly. */

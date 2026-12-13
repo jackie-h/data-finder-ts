@@ -254,11 +254,11 @@ export abstract class Attribute implements Aliasable {
    * unless `orderBy` says otherwise.
    */
   shift(periods = 1, opts: {
-    fillValue?: string | number;
+    fillValue?: string | number | boolean | Date;
     partitionBy?: Attribute | ColumnWithJoin | (Attribute | ColumnWithJoin)[];
     orderBy?: SortOperation | SortOperation[];
   } = {}): WindowFunctionOperation {
-    const extraArgs: (string | number)[] = opts.fillValue !== undefined ? [opts.fillValue] : [];
+    const extraArgs: (string | number | boolean | Date)[] = opts.fillValue !== undefined ? [opts.fillValue] : [];
     const func = periods >= 0 ? WindowFunction.LAG : WindowFunction.LEAD;
     const label = periods >= 0 ? 'Lag' : 'Lead';
     return new WindowFunctionOperation(

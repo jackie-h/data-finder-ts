@@ -504,7 +504,10 @@ export function queryToString(query: QuerySpecification, d: SqlDialect): string 
 
 /** An extra argument of a function, written as a literal: a string quoted, a number as it is. */
 function extraArgSql(arg: unknown, d: SqlDialect): string {
-  return typeof arg === 'string' ? d.stringLiteral(arg) : String(arg);
+  if (typeof arg === 'string') return d.stringLiteral(arg);
+  if (arg instanceof DateOnly) return d.dateLiteral(sqlFormatDate(arg));   // before Date: a DateOnly is a Date
+  if (arg instanceof Date) return d.timestampLiteral(sqlFormatDatetime(arg));
+  return typeof arg === 'boolean' ? (arg ? 'TRUE' : 'FALSE') : String(arg);
 }
 
 /**
