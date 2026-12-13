@@ -31,6 +31,7 @@ import {
   DecimalAggregateOperation,
   DateAggregateOperation,
   UntypedAggregateOperation,
+  StringAggregateOperation,
   VectorValue,
 } from '../model/relational';
 
@@ -309,6 +310,14 @@ export abstract class NumericFunctions<R extends NumericFunctionOperation> {
 
 export interface StringFunctionOperation extends Equatable<string>, StringPredicates, StringFunctions, Aggregates<UntypedAggregateOperation> {}
 applyMixins(StringFunctionOperation, [Equatable, StringPredicates, StringFunctions, Aggregates]);
+
+// the text of a group joined has the functions of text, applied to the text of each group: `f.name().join(',').toUpperCase()`
+declare module '../model/relational' {
+  interface StringAggregateOperation extends StringFunctions {}
+}
+applyMixins(StringAggregateOperation, [StringFunctions]);
+StringAggregateOperation.prototype.functionInput = function (this: StringAggregateOperation) { return this; };
+StringAggregateOperation.prototype.functionLabel = function (this: StringAggregateOperation) { return this.displayName ?? 'Join'; };
 
 export interface IntegerFunctionOperation extends Equatable<number>, Orderable<number>, Arithmetic<'integer'>, NumericFunctions<IntegerFunctionOperation>, Aggregates<IntegerAggregateOperation> {}
 applyMixins(IntegerFunctionOperation, [Equatable, Orderable, Arithmetic, NumericFunctions, Aggregates]);
