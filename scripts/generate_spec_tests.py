@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(expression_is_not_in|is_not_in_on_a_function_matches_a_missing_value|not_over_is_in_matches_a_missing_value|not_over_is_not_in_does_not_match_a_missing_value)$',
-     'NOT IN, and a NOT over IN, match a missing value, as in Legend (data-finder 5ed972af)'),
     (r'^(a_datetime_column_is_compared_with_a_datetime_that_has_microseconds|a_timedelta_with_microseconds_is_added_to_a_datetime|add_microseconds_to_a_datetime|the_microsecond_of_a_datetime_column|the_microsecond_of_a_datetime_constant)$',
      'microsecond() of a datetime, and a datetime that keeps its microseconds in the SQL (data-finder cb3d0d3a)'),
     (r'^(the_hour_minute_and_second_of_a_datetime_column|valid_from_second)$',
