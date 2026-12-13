@@ -6,7 +6,6 @@
 import { Attribute } from './attribute';
 import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
 import { milestoningColumnsOf } from '../model/milestoning';
-import { BooleanAttribute } from './typed-attributes';
 import { POSTGRES } from './dialect';
 import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, askedWithDates, mapOperation, reachesToMany, DISTINCT, taken, unaliased } from './sql-query-builder';
 import { queryToString, GUARDED_COMPARISONS, withIntegerOperands, over, sqlOperationToString, sqlConditionToString } from './sql-strings';
@@ -582,7 +581,6 @@ export class QueryPlanner {
       const left = this._condition(op.left);
       return new ComparisonOperation(left, op.operator, this._condition(op.right));
     }
-    if (op instanceof BooleanAttribute) return this._condition(op.isTrue());   // a boolean column alone is the condition: the same as .eq(true)
     if (op instanceof ConstantOperation || op instanceof TableAliasColumn) return op;
     if (op instanceof ColumnWithJoin || op instanceof Column) return this._columnReference(op);
     if (op instanceof ScalarFunctionOperation || op instanceof ArithmeticOperation || op instanceof IntervalOperation

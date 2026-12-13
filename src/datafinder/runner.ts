@@ -7,6 +7,8 @@ import { AsOf, MilestonedTable, hasProcessingRange, milestoningColumnsOf } from 
 import { DialectName, SqlDialect } from './dialect';
 import {
   Alias,
+  conditionOf,
+  ReadsAsCondition,
   Relation,
   TableAlias,
   UnionOperation,
@@ -134,14 +136,14 @@ function rowOf(columns: ReadonlyMap<string, unknown>): ResultRow {
  *     lateLines.filter(l1 => exists(lines, l2 => l2.order.eq(l1.order).and(l2.supplier.ne(l1.supplier)))
  *                              .and(exists(late, l3 => l3.order.eq(l1.order).and(l3.supplier.ne(l1.supplier))).not()))
  */
-export function exists(other: FinderResult, condition: (row: ResultRow) => Operation): RelationExistsOperation {
+export function exists(other: FinderResult, condition: (row: ResultRow) => Operation | ReadsAsCondition): RelationExistsOperation {
   if (typeof condition !== 'function') {
     throw new TypeError('The condition of an exists is a function of a row of the other result: exists(other, o => o.key.eq(r.key))');
   }
   const { alias } = other.relation();
   // a name of its own each time, so that a result tested against itself reads as two relations
   const inner = new TableAlias(alias.relation, `relation${relationNumber()}`);
-  const test = condition(rowOf(attributes(inner)));
+  const test = conditionOf(condition(rowOf(attributes(inner))));
   if (!(test instanceof Operation)) {
     throw new TypeError(`The condition of an exists gives a comparison, such as o.key.eq(r.key), not ${test === null ? 'null' : typeof test}`);
   }
@@ -420,13 +422,13 @@ export class FinderResult {
    *
    *     rows.filter(r => r.price.gt(250))
    */
-  filter(...conditions: ((row: ResultRow) => Operation)[]): FinderResult {
+  filter(...conditions: ((row: ResultRow) => Operation | ReadsAsCondition)[]): FinderResult {
     for (const condition of conditions) {
       if (typeof condition !== 'function') throw new TypeError('A filter condition is a function of a row: filter(r => r.price.gt(250))');
     }
     const together = (row: ResultRow): Operation | undefined => {
       let op: Operation | undefined;
-      for (const condition of conditions) op = op === undefined ? condition(row) : op.and(condition(row)) as Operation;
+      for (const condition of conditions) op = op === undefined ? conditionOf(condition(row)) as Operation : op.and(condition(row)) as Operation;
       return op;
     };
     const shown = this.shown();
@@ -495,7 +497,7 @@ export class FinderResult {
    * match, with NULL for the other side's columns. The columns of the two must be named differently, as Legend requires: name
    * them with `alias()`, or `extend` then `select`.
    */
-  join(other: FinderResult, condition: (left: ResultRow, right: ResultRow) => Operation, how: 'inner' | 'left' | 'right' | 'full'): FinderResult {
+  join(other: FinderResult, condition: (left: ResultRow, right: ResultRow) => Operation | ReadsAsCondition, how: 'inner' | 'left' | 'right' | 'full'): FinderResult {
     const kinds = Object.values(JoinKind) as string[];
     if (!kinds.includes(how)) throw new Error(`A join is one of ${JSON.stringify(kinds)}, not '${how}'`);
     if (typeof condition !== 'function') throw new TypeError('A join condition is a function of a row of each: join(other, (a, b) => a.key.eq(b.key), \'inner\')');
@@ -505,7 +507,7 @@ export class FinderResult {
     if (repeated.length > 0) {
       throw new Error(`A join needs the columns of its two sides named differently, but ${JSON.stringify(repeated)} are on both: name them with alias(), or extend() then select()`);
     }
-    const test = condition(rowOf(left), rowOf(right));
+    const test = conditionOf(condition(rowOf(left), rowOf(right)));
     if (!(test instanceof Operation)) {
       throw new TypeError(`A join condition gives a comparison, such as a.key.eq(b.key), not ${test === null ? 'null' : typeof test}`);
     }
@@ -632,10 +634,10 @@ export class FinderResult {
    * column, or an expression: `.groupBy(f.date().year())`.
    * Calls accumulate, as `and` does.
    */
-  having(...conditions: Operation[]): FinderResult {
+  having(...conditions: (Operation | ReadsAsCondition)[]): FinderResult {
     const read = this._read('having');
     let having = read.having;
-    for (const condition of conditions) having = having === undefined ? condition : having.and(condition) as Operation;
+    for (const condition of conditions) having = having === undefined ? conditionOf(condition) as Operation : having.and(condition) as Operation;
     return this._then(withClauses(read, { having }));
   }
 
@@ -768,8 +770,8 @@ export function convertDate(value: Date | string | null): Date | null {
   return d;
 }
 
-// `op` is an `Operation` in Python, which passes a bare BooleanAttribute through without checking its type (the SQL generator reads it as `.isTrue()`);
-// TypeScript has to say so, which is the only reason `BooleanAttribute` is in the type of `op` here and of `filterOp` in the finders.
+// a bare boolean column is a condition (`conditionOf` makes it `.isTrue()` where a filter is taken in), as `Operation` is in Python;
+// TypeScript has to say so, which is the reason `BooleanAttribute` is in the type of `op` here and of `filterOp` in the finders.
 export function convertInputsAndSelect(
   businessDate: Date | string | null,
   processingDatetime: Date | string | null,
@@ -782,7 +784,7 @@ export function convertInputsAndSelect(
     convertProcessingDate(processingDatetime),
     columns,
     table,
-    op,
+    conditionOf(op),
   );
 }
 
@@ -806,7 +808,7 @@ export function convertInputsAndSelectForDateRange(
     convertProcessingDate(processingDatetime),
     columns,
     table,
-    op,
+    conditionOf(op),
     convertDate(businessDateTo),
   );
 }
@@ -826,7 +828,7 @@ export function convertInputsAndSelectForProcessingRange(
     convertProcessingDate(processingFrom),
     columns,
     table,
-    op,
+    conditionOf(op),
     null,
     convertProcessingDate(processingTo),
   );

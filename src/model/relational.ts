@@ -131,33 +131,47 @@ export interface Sortable {
   descending(): SortOperation;
 }
 
+/** What is a condition as it stands, though it is not an `Operation`: a boolean column, which holds where it is true. */
+export interface ReadsAsCondition {
+  asCondition(): Operation;
+}
+
+/**
+ * The condition that something is, where a filter, a `having`, a join, an `exists` or a `when` takes it in: a boolean column on its own
+ * is `.isTrue()`, as in Python, so that nothing after this needs to know that a column can be a condition.
+ */
+export function conditionOf<T extends RelationalOperationElement>(condition: T | ReadsAsCondition): T | Operation {
+  // anything else is not a condition, and what takes it in says so
+  return condition !== null && typeof condition === 'object' && 'asCondition' in condition ? condition.asCondition() : condition as T;
+}
+
 export abstract class Operation extends RelationalOperationElement implements Aliasable {
   /** Name this column in the result: `f.price().sum().alias('Total')`, `f.age().gt(30).alias('Adult')`. */
   alias(name: string): Alias { return new Alias(this, name); }
 
-  and(other: RelationalOperationElement): Operation {
-    return new LogicalOperation(this, LogicalOperator.AND, other);
+  and(other: RelationalOperationElement | ReadsAsCondition): Operation {
+    return new LogicalOperation(this, LogicalOperator.AND, conditionOf(other));
   }
 
   /** The condition does not hold: `f.name().startsWith('Acme').not()`. */
   not(): Operation { return new NotOperation(this); }
 
   /** Combine with `other` using OR. A chain reads left to right: `a.or(b).and(c)` is `(a OR b) AND c`. */
-  or(other: RelationalOperationElement): Operation {
-    return new LogicalOperation(this, LogicalOperator.OR, other);
+  or(other: RelationalOperationElement | ReadsAsCondition): Operation {
+    return new LogicalOperation(this, LogicalOperator.OR, conditionOf(other));
   }
 }
 
 export class NoOperation extends Operation {
-  and(other: RelationalOperationElement): Operation {
-    return other as Operation;
+  and(other: RelationalOperationElement | ReadsAsCondition): Operation {
+    return conditionOf(other) as Operation;
   }
 
   /** No filter matches every row, so there is nothing to negate. */
   not(): Operation { throw new Error('No condition to negate: a query with no filter matches every row'); }
 
   /** No filter matches every row, so OR-ing anything with it still matches every row. */
-  or(_other: RelationalOperationElement): Operation {
+  or(_other: RelationalOperationElement | ReadsAsCondition): Operation {
     return this;
   }
 }
