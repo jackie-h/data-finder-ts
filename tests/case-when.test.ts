@@ -13,31 +13,7 @@ const b = new StringAttribute('B', 'b', 'VARCHAR', new Table('t', []));
 const sql = (...columns: (Attribute | RelationalOperationElement)[]) =>
   toSql(null, null, columns, new Table('t', [new Column('a', 'INT', new Table('t', [])), new Column('b', 'VARCHAR', new Table('t', []))]), new NoOperation());
 
-describe('a condition as a column', () => {
-  it('a comparison', () => {
-    expect(sql(a.gt(3))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
-  });
-
-  it('and, or and null checks', () => {
-    expect(sql(a.eq(1).or(b.eq('x')).and(a.gt(0)), b.isNull(), b.isNotNull())).toBe(
-      `SELECT CASE WHEN (t0.a = 1 OR t0.b = 'x') AND t0.a > 0 THEN TRUE ELSE FALSE END AS "Expression",t0.b IS NULL AS "Expression",` +
-      `t0.b IS NOT NULL AS "Expression" FROM t AS t0`);
-  });
-
-  it('isIn', () => {
-    expect(sql(a.isIn([1, 2]))).toBe('SELECT CASE WHEN t0.a IN (1, 2) THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
-  });
-
-  it('next to a plain column', () => {
-    expect(sql(a, a.gt(3))).toBe('SELECT t0.a AS "A",CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Expression" FROM t AS t0');
-  });
-
-  it('can be named', () => {
-    expect(sql(a.gt(3).alias('Big'))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Big" FROM t AS t0');
-    expect(sql(new Alias(a.gt(3), 'Big'))).toBe('SELECT CASE WHEN t0.a > 3 THEN TRUE ELSE FALSE END AS "Big" FROM t AS t0');
-  });
-});
-
+// a condition as a column is specced in companies_missing_category and the numeric specs
 describe('when / then / otherwise', () => {
   it('two values', () => {
     expect(sql(when(a.gt(3)).then('big').otherwise('small'))).toBe(
