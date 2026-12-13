@@ -17,7 +17,9 @@ import {
   NotInOperation,
   RelationExistsOperation,
   Operation,
+  ReadsAsCondition,
   RelationalOperationElement,
+  conditionOf,
 } from '../model/relational';
 
 const CONDITIONS = [
@@ -46,7 +48,8 @@ function value(branch: Branch): RelationalOperationElement {
   }
 }
 
-function checked(condition: unknown): Condition {
+function checked(given: unknown): Condition {
+  const condition = given instanceof Attribute ? conditionOf(given as unknown as ReadsAsCondition) : given;   // a boolean column is true where it is
   if (!CONDITIONS.some(c => condition instanceof c)) {
     throw new TypeError('The condition is a comparison, a null check, a membership test, exists, or and/or of those');
   }
@@ -70,7 +73,7 @@ export class Then extends CaseOperation {
   }
 
   /** Another case, tried when the ones before it do not hold. */
-  when(condition: Condition): When {
+  when(condition: Condition | ReadsAsCondition): When {
     return new When(checked(condition), this.cases);
   }
 
@@ -95,6 +98,6 @@ export class When {
  * Further cases follow with `.when(...).then(...)`; with no `otherwise` the value is missing (NULL). A condition
  * that is NULL for a row (a comparison with a missing value) is not true, so that row takes the next case.
  */
-export function when(condition: Condition): When {
+export function when(condition: Condition | ReadsAsCondition): When {
   return new When(checked(condition));
 }

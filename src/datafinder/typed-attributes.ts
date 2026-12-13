@@ -4,7 +4,7 @@ import {
   NumericFunctions, StringFunctions, StringFunctionOperation, IntegerFunctionOperation, DoubleFunctionOperation,
   DecimalFunctionOperation, DateFunctionOperation, BooleanFunctionOperation, VectorFunctions,
 } from './scalar-functions';
-import { Relation, Operand, DateValue } from '../model/relational';
+import { Relation, Operand, DateValue, Operation, ReadsAsCondition } from '../model/relational';
 import {
   ComparisonOperation,
   ComparisonOperator,
@@ -366,8 +366,18 @@ export class IntegerAttribute extends NumericAttribute<IntegerAggregateOperation
 export interface IntegerAttribute extends NumericFunctions<IntegerFunctionOperation>, Arithmetic<'integer'> {}
 applyMixins(IntegerAttribute, [NumericFunctions, Arithmetic]);
 
-export class BooleanAttribute extends Attribute {
+export class BooleanAttribute extends Attribute implements ReadsAsCondition {
   declare readonly valueType?: boolean;
+
+  /** A boolean column is a condition as it stands: it holds where it is true. */
+  asCondition(): Operation { return this.isTrue(); }
+
+  /** Both this column and `other` hold: `f.isSettled().and(f.price().lt(100))`. */
+  and(other: RelationalOperationElement | ReadsAsCondition): Operation { return this.isTrue().and(other); }
+  /** This column or `other` holds. */
+  or(other: RelationalOperationElement | ReadsAsCondition): Operation { return this.isTrue().or(other); }
+  /** This column does not hold: it is false or missing. */
+  not(): Operation { return this.isTrue().not(); }
 
   /** The value, or `defaultValue` when it is NULL: `.orElse(...)`. Like `COALESCE` in SQL. */
   orElse(defaultValue: boolean): BooleanFunctionOperation {

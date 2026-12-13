@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(exists_of_a_bare_boolean_that_no_row_has|filter_by_not_is_settled|filter_by_not_of_a_settled_trade_under_100|join_on_a_bare_boolean|when_of_a_bare_boolean)$',
-     'a bare boolean column is a condition: BooleanAttribute is an Operation, and not(), and() and or() work on it (data-finder c028f6ff, b8c1e696, b095320e)'),
     (r'^(expression_is_not_in|is_not_in_on_a_function_matches_a_missing_value|not_over_is_in_matches_a_missing_value|not_over_is_not_in_does_not_match_a_missing_value)$',
      'NOT IN, and a NOT over IN, match a missing value, as in Legend (data-finder 5ed972af)'),
     (r'^(a_datetime_column_is_compared_with_a_datetime_that_has_microseconds|a_timedelta_with_microseconds_is_added_to_a_datetime|add_microseconds_to_a_datetime|the_microsecond_of_a_datetime_column|the_microsecond_of_a_datetime_constant)$',
