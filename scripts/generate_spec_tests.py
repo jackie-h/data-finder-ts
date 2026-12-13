@@ -64,8 +64,6 @@ METHOD_NAMES = {
 UNPORTED: list[tuple[str, str]] = [
     (r'^(having_on_the_upper_case_of_joined_text|the_upper_case_of_joined_text_in_a_select)$',
      'a function of the joined text of a group, in a HAVING or a column (data-finder d75da572)'),
-    (r'^(a_combined_condition_as_a_column|a_comparison_as_a_column|a_comparison_with_a_missing_value_is_false|a_condition_on_a_double_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|a_condition_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|an_equality_and_an_inequality_of_a_missing_value_are_columns|contains_starts_with_and_ends_with_of_text_with_a_quote|every_kind_of_condition_on_a_missing_value_is_false_as_a_column|two_date_columns_compared|two_datetime_columns_compared|two_decimal_columns_compared|two_double_columns_compared|two_integer_columns_compared|two_integer_columns_compared_as_they_were)$',
-     'a condition as a column is true or false for every row, never missing (data-finder ecd7a32a)'),
     (r'^(when_of_an_exists)$',
      'the tables of a subquery in a CASE are numbered after the ones of its outer query'),
     (r'^(an_ancestor_nothing_projects_is_pinned_too|each_trade_sees_the_account_applicable_when_it_was_recorded|filter_on_a_joined_column|filter_on_a_root_column|grouped_view_groups_by_the_validity_columns_too|view_of_root_columns_adds_the_validity_columns)$',
