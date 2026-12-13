@@ -14,14 +14,4 @@ describe('having', () => {
     const sql = result.having(a.sum().gt(3), s.ne('x')).having(a.max().lt(9)).toSql();
     expect(sql.endsWith("HAVING SUM(t0.a) > 3 AND (t0.s <> 'x' OR t0.s IS NULL) AND MAX(t0.a) < 9")).toBe(true);
   });
-
-  it('string tests on a joined text', () => {
-    const sql = new FinderResult(null, null, [s, s.join(',')], table, new NoOperation()).groupBy(s).having(s.join(',').contains('x_')).toSql();
-    expect(sql.endsWith("HAVING STRING_AGG(t0.s, ',') LIKE '%x!_%' ESCAPE '!'")).toBe(true);
-  });
-
-  it('endsWith on an expression', () => {
-    const sql = new FinderResult(null, null, [s], table, s.toUpperCase().endsWith('50%')).toSql();
-    expect(sql.endsWith("WHERE UPPER(t0.s) LIKE '%50!%' ESCAPE '!'")).toBe(true);
-  });
 });

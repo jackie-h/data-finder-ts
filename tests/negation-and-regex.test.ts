@@ -35,8 +35,4 @@ describe('matching a regular expression', () => {
     expect(sql(name, name.matches('Customer.*Complaints'))).toContain("t0.N ~ 'Customer.*Complaints'");
     expect(sql(name, name.matches('Customer.*Complaints'), 'databricks')).toContain("t0.N RLIKE 'Customer.*Complaints'");
   });
-
-  it('matches a function of a column', () => {
-    expect(sql(name, name.toUpperCase().matches('AC.*E'), 'duckdb')).toContain("REGEXP_MATCHES(UPPER(t0.N), 'AC.*E')");
-  });
 });

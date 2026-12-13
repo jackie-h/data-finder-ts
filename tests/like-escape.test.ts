@@ -1,36 +1,14 @@
 /** contains / startsWith / endsWith match the value literally: %, _ and the escape character are not wildcards. */
 import { describe, it, expect } from 'vitest';
-import { toSql } from '../src/datafinder/sql-generator';
 import { buildServerArgs, likeForServer } from '../src/datafinder/graphql-runner';
 import { StringAttribute } from '../src/datafinder/typed-attributes';
 import { GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, Operation, Table, escapeLike } from '../src/model/relational';
+import { Column, Table } from '../src/model/relational';
 
 const table = new Table('notes', [new Column('id', 'INTEGER', new Table('notes', [])), new Column('text', 'VARCHAR', new Table('notes', []))]);
 const text = new StringAttribute('Text', 'text', 'VARCHAR', new Table('notes', []));
 
-describe('escapeLike', () => {
-  it('escapes %, _ and the escape character', () => {
-    expect(escapeLike('50%')).toBe('50!%');
-    expect(escapeLike('a_b')).toBe('a!_b');
-    expect(escapeLike('wow!')).toBe('wow!!');
-    expect(escapeLike('plain')).toBe('plain');
-  });
-});
-
-describe('the SQL', () => {
-  const sql = (op: Operation) => toSql(null, null, [text], table, op);
-
-  it('names the escape only where it is needed', () => {
-    expect(sql(text.contains('a_b'))).toMatch(/LIKE '%a!_b%' ESCAPE '!'$/);
-    expect(sql(text.contains('ab'))).toMatch(/LIKE '%ab%'$/);
-  });
-
-  it('names it for notContains too', () => {
-    expect(sql(text.notContains('50%'))).toMatch(/NOT LIKE '%50!%%' ESCAPE '!'$/);
-  });
-});
-
+// escapeLike and the ESCAPE of the SQL are specced in companies_string_scalar; the GraphQL conversion is not
 describe('for a GraphQL server', () => {
   it.each([
     ['%abc%', '%abc%'],
