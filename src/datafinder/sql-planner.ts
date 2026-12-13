@@ -253,7 +253,7 @@ export class QueryPlanner {
 
   /**
    * `NOT op` as a condition with no NOT, when it can be, or null. `NOT (a = b)` is `a <> b`, so that a missing value is different, as the
-   * `<>` says; `NOT (a <> b)` is `a = b`, and a NOT over AND or OR is pushed in to what they join. A NOT over an ordering or a pattern is
+   * `<>` says; `NOT (a <> b)` is `a = b`, `NOT (a IN ...)` is `a NOT IN ...`, and a NOT over AND or OR is pushed in to what they join. A NOT over an ordering or a pattern is
    * left as it is: a missing value is not less than anything, and not greater either.
    */
   private _negated(op: RelationalOperationElement): RelationalOperationElement | null {
@@ -261,6 +261,9 @@ export class QueryPlanner {
       return new ComparisonOperation(op.left, op.operator === ComparisonOperator.EQUAL ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL, op.right);
     }
     if (op instanceof NotOperation) return op.element;
+    // NOT (a IN ...) is a NOT IN, which has the missing value too, as Legend writes it
+    if (op instanceof InOperation) return new NotInOperation(op.element, op.values);
+    if (op instanceof NotInOperation) return new InOperation(op.element, op.values);
     if (op instanceof LogicalOperation) {
       const left = this._negated(op.left);
       const right = this._negated(op.right);
@@ -567,7 +570,7 @@ export class QueryPlanner {
     if (op instanceof NotInOperation) {
       const element = this._condition(op.element);
       const notIn = new NotInOperation(element, op.values);
-      // NULL NOT IN (...) is not true in SQL, so a nullable column has to match its NULLs explicitly
+      // NULL NOT IN (...) is not true in SQL, so a value that can be missing has to match its NULLs explicitly
       return this._matchesNulls(op) ? new LogicalOperation(notIn, LogicalOperator.OR, new IsNullOperation(element)) : notIn;
     }
     if (op instanceof NotOperation) return new NotOperation(this._condition(op.element));
@@ -676,9 +679,9 @@ export class QueryPlanner {
     return ta;
   }
 
-  /** Whether a NOT IN also matches the rows with no value: a nullable column, as NULL NOT IN (...) is not true in SQL. */
+  /** Whether a NOT IN also matches the rows with no value: a value that can be missing, a nullable column or an expression, as NULL NOT IN (...) is not true in SQL. */
   private _matchesNulls(op: NotInOperation): boolean {
-    return op.element instanceof ColumnWithJoin && this._resolve(op.element).column.nullable;
+    return op.element instanceof ColumnWithJoin ? this._resolve(op.element).column.nullable : !(op.element instanceof ConstantOperation);
   }
 }
 
