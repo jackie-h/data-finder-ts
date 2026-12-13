@@ -344,6 +344,9 @@ export class QueryPlanner {
     // the join to it passes through
     for (const col of cols) {
       this._collectRequiredJoins(col, requiredJoins);
+      // Python rewrites the column as a whole, then reads what it is: an alias or a condition is planned twice, and the first is thrown away. It
+      // matters for the names of the tables of a subquery (an exists in a CASE), which number on from the ones the first took.
+      if (col instanceof Alias || isCondition(col)) this._rewriteOperation(col);
       this._selectColumn(col);
     }
     for (const node of requiredJoins.values()) {
