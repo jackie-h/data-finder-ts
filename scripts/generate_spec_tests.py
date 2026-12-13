@@ -62,11 +62,7 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(a_datetime_column_is_compared_with_a_datetime_that_has_microseconds|a_timedelta_with_microseconds_is_added_to_a_datetime|add_microseconds_to_a_datetime|the_microsecond_of_a_datetime_column|the_microsecond_of_a_datetime_constant)$',
-     'microsecond() of a datetime, and a datetime that keeps its microseconds in the SQL (data-finder cb3d0d3a)'),
-    (r'^(the_hour_minute_and_second_of_a_datetime_column|valid_from_second)$',
-     'Spark and Oracle read the second of a datetime as a whole second (data-finder cdd78cb4)'),
-    (r'^(R2_app|R2_sys|a_function_of_a_datetime_constant_is_ordered_like_a_date|date_constant_difference|date_difference_counts_the_boundaries_crossed_2023-12-31_to_2024-01-01|date_difference_counts_the_boundaries_crossed_2024-02-29_to_2025-02-28|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-31|date_difference_counts_the_boundaries_crossed_2024-03-11_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-03-04|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-04-01|date_difference_counts_the_boundaries_crossed_2024-06-15_to_2024-06-15|date_difference_counts_the_boundaries_crossed_2025-01-06_to_2025-01-05|datetime_constant_difference|datetime_constant_moved|datetime_constant_parts|datetime_difference_counts_the_boundaries_crossed_080000_to_10_085959|datetime_difference_counts_the_boundaries_crossed_085959_to_10_090000|datetime_difference_counts_the_boundaries_crossed_090100_to_10_085900|datetime_difference_counts_the_boundaries_crossed_235959_to_01_000000|datetime_difference_counts_the_boundaries_crossed_235959_to_11_000000|diff_days|filter_on_a_difference|interval_against_a_datetime|the_date_of_a_datetime|the_hours_minutes_seconds_and_days_from_a_datetime_column_to_a_datetime|valid_from_diff_days|valid_from_diff_hours|valid_from_diff_minutes|valid_from_diff_seconds)$',
+    (r'^(R2_app|R2_sys|a_timedelta_with_microseconds_is_added_to_a_datetime|add_microseconds_to_a_datetime|the_microsecond_of_a_datetime_constant|a_function_of_a_datetime_constant_is_ordered_like_a_date|date_constant_difference|date_difference_counts_the_boundaries_crossed_2023-12-31_to_2024-01-01|date_difference_counts_the_boundaries_crossed_2024-02-29_to_2025-02-28|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-04_to_2024-03-31|date_difference_counts_the_boundaries_crossed_2024-03-11_to_2024-03-10|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-03-04|date_difference_counts_the_boundaries_crossed_2024-03-31_to_2024-04-01|date_difference_counts_the_boundaries_crossed_2024-06-15_to_2024-06-15|date_difference_counts_the_boundaries_crossed_2025-01-06_to_2025-01-05|datetime_constant_difference|datetime_constant_moved|datetime_constant_parts|datetime_difference_counts_the_boundaries_crossed_080000_to_10_085959|datetime_difference_counts_the_boundaries_crossed_085959_to_10_090000|datetime_difference_counts_the_boundaries_crossed_090100_to_10_085900|datetime_difference_counts_the_boundaries_crossed_235959_to_01_000000|datetime_difference_counts_the_boundaries_crossed_235959_to_11_000000|diff_days|filter_on_a_difference|interval_against_a_datetime|the_date_of_a_datetime|the_hours_minutes_seconds_and_days_from_a_datetime_column_to_a_datetime|valid_from_diff_days|valid_from_diff_hours|valid_from_diff_minutes|valid_from_diff_seconds)$',
      'Spark and Databricks write a datetime as TIMESTAMP_NTZ (data-finder ccd7a321)'),
     (r'^(strip_removes_spaces_and_not_a_tab)$',
      'Spark writes a tab and a quote in a string literal as an escape (data-finder 67ec9872)'),
@@ -279,8 +275,10 @@ class Translator:
     def visit_datetime(self, node) -> str:
         value = datetime.datetime.fromisoformat(node['value'])
         parts = [value.year, value.month - 1, value.day, value.hour, value.minute, value.second]
-        if value.microsecond:
+        if value.microsecond:  # a Date holds the milliseconds only: the microseconds are kept by DateTimeMicros
+            self.model_used.add('DateTimeMicros')
             parts.append(value.microsecond // 1000)
+            return f"new DateTimeMicros(Date.UTC({', '.join(str(p) for p in parts)}), {value.microsecond})"
         return 'new Date(Date.UTC(' + ', '.join(str(p) for p in parts) + '))'
 
     def visit_decimal(self, node) -> str:

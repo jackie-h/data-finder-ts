@@ -236,6 +236,14 @@ export class DateOnly extends Date {
   declare readonly dateOnly: true;
 }
 
+/**
+ * A point in time held to the microsecond, as Python's `datetime` is: a JavaScript `Date` stops at the millisecond. `microOfSecond` is the
+ * whole fraction of the second (0 to 999999); the `Date` itself holds the milliseconds of it.
+ */
+export class DateTimeMicros extends Date {
+  constructor(milliseconds: number, readonly microOfSecond: number) { super(milliseconds); }
+}
+
 export class DateConstantOperation extends ConstantOperation {
   constructor(readonly value: Date) { super(); }
   comparisonOperand(): RelationalOperationElement { return this; }

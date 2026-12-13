@@ -16,6 +16,9 @@ export const POSTGRES: SqlDialect = {
   currentTimestamp: 'CURRENT_TIMESTAMP',
   columnName: name => name,
   extractPart: part => part,
+  extractSecond: element => `EXTRACT(SECOND FROM ${element})`,
+  // the microseconds of the seconds as well, in DuckDB and PostgreSQL: the part after the second is the remainder of them
+  extractMicrosecond: element => `EXTRACT(MICROSECOND FROM ${element}) % 1000000`,
   percentile: (operator, fraction, values, fromLargest) => `${operator}(${fraction}) WITHIN GROUP (ORDER BY ${values}${fromLargest ? ' DESC' : ' ASC'})`,
   booleanArgument: comparison => comparison,
   notIn: (element, values) => `${element} NOT IN ${values}`,
