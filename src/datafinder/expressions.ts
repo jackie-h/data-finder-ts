@@ -32,7 +32,7 @@ import './date-functions';
  * as Python's `5.0` and `5` are: `f.price().times(double(2))`, `f.price().gt(double(250))`.
  */
 export function double(value: number): DoubleConstantOperation {
-  if (!Number.isFinite(value)) throw new TypeError('A double is a finite number');
+  if (!Number.isFinite(value)) throw new RangeError('A double is a finite number');
   return new DoubleConstantOperation(value);
 }
 
@@ -51,6 +51,7 @@ export function constant(value: boolean | number | string | Date | Interval): Co
   if (typeof value === 'number' && Number.isFinite(value)) {
     return Number.isInteger(value) ? new IntegerConstantOperation(value) : new DoubleConstantOperation(value);
   }
+  if (typeof value === 'number') throw new RangeError('A number in a query must be finite, not NaN or infinity');
   if (typeof value === 'string') return new StringConstantOperation(value);
   if (value instanceof DateOnly) return new DateConstantOperation(value); // before Date: DateOnly is a Date
   if (value instanceof Date) return new DateTimeConstantOperation(value);

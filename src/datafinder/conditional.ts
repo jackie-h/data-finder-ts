@@ -4,6 +4,7 @@
  */
 import { Attribute } from './attribute';
 import { constant } from './expressions';
+import { columnType } from './sql-query-builder';
 import {
   CaseOperation,
   ComparisonOperation,
@@ -20,6 +21,7 @@ import {
   ReadsAsCondition,
   RelationalOperationElement,
   conditionOf,
+  typeName,
 } from '../model/relational';
 
 const CONDITIONS = [
@@ -44,16 +46,30 @@ function value(branch: Branch): RelationalOperationElement {
   try {
     return constant(branch);
   } catch {
-    throw new TypeError(`A branch is a column, an expression or a value, not ${branch === null ? 'null' : typeof branch}`);
+    throw new TypeError(`A branch of a conditional must be a column, an expression or a value, not a ${typeName(branch)}`);
   }
 }
 
 function checked(given: unknown): Condition {
   const condition = given instanceof Attribute ? conditionOf(given as unknown as ReadsAsCondition) : given;   // a boolean column is true where it is
   if (!CONDITIONS.some(c => condition instanceof c)) {
-    throw new TypeError('The condition is a comparison, a null check, a membership test, exists, or and/or of those');
+    throw new TypeError('A condition must be a comparison, a null check, a membership test, an exists test, a boolean column, or an and/or combination of those');
   }
   return condition as Condition;
+}
+
+/** The kind of value a branch gives, for the check that every branch gives the same: all the numbers are one kind. */
+function kindOfBranch(branch: RelationalOperationElement): string {
+  const type = columnType(branch).toUpperCase();
+  if (/INT|DOUBLE|FLOAT|DECIMAL|NUMERIC|REAL/.test(type)) return 'number';
+  if (/CHAR|TEXT|STRING/.test(type)) return 'text';
+  if (type.startsWith('TIMESTAMP') || type === 'DATETIME' || type === 'DATE') return 'date or datetime';
+  return type;
+}
+
+function sameKind(branches: RelationalOperationElement[]): void {
+  const kinds = new Set(branches.map(kindOfBranch));
+  if (kinds.size > 1) throw new TypeError(`The branches of a conditional must all give the same type, but they give ${[...kinds].join(' and ')}`);
 }
 
 /** The cases in order as a conditional: each later case is what the one before falls back to. */
@@ -68,6 +84,7 @@ function chain(cases: Case[], fallback?: RelationalOperationElement): CaseOperat
  */
 export class Then extends CaseOperation {
   constructor(private readonly cases: Case[]) {
+    sameKind(cases.map(c => c[1]));
     const first = chain(cases);
     super(first.condition, first.then, first.fallback);
   }
@@ -79,7 +96,9 @@ export class Then extends CaseOperation {
 
   /** The value when none of the cases hold. */
   otherwise(branch: Branch): CaseOperation {
-    return chain(this.cases, value(branch));
+    const fallback = value(branch);
+    sameKind([...this.cases.map(c => c[1]), fallback]);
+    return chain(this.cases, fallback);
   }
 }
 

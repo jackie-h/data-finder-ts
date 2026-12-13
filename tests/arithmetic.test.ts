@@ -44,14 +44,14 @@ describe('the SQL', () => {
   it('a string is not a number', () => {
     expect(() => a.plus('x' as never)).toThrow(TypeError);
     expect(() => a.times(true as never)).toThrow(TypeError);
-    expect(() => a.times(NaN)).toThrow(TypeError);
+    expect(() => a.times(NaN)).toThrow(RangeError);   // a value that is not allowed, not a value of another type
   });
 
   it('a function that gives text is not a number', () => {
     const upper = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', [])).toUpperCase();
     // text has no arithmetic: the compiler refuses it, and so does a call that gets past it
     expect('plus' in upper).toBe(false);
-    expect(() => a.plus(upper as never)).toThrow(/not StringFunctionOperation/);
+    expect(() => a.plus(upper as never)).toThrow('Arithmetic needs a number on each side, but one side is of type value of another type');
   });
 
   it('a result can be named, sorted and compared', () => {
@@ -64,7 +64,6 @@ describe('the SQL', () => {
 
 describe('a number that is not finite', () => {
   it('is refused as an operand', () => {
-    expect(() => a.plus(Infinity)).toThrow(TypeError);
-    expect(() => a.times(NaN)).toThrow(/non-finite/);
+    expect(() => a.plus(Infinity)).toThrow(RangeError);
   });
 });

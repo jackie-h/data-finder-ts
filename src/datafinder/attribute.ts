@@ -1,5 +1,7 @@
 import {
   Column,
+  MISSING_IN_LIST,
+  EMPTY_LIST,
   Relation,
   ComparisonOperation,
   ComparisonOperator,
@@ -163,8 +165,9 @@ export abstract class Attribute implements Aliasable {
   }
 
   private _constants(values: readonly AttributeValue[]): ConstantOperation[] {
+    if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
     const constants = values.map(v => this.toConstant(v));
-    if (constants.length === 0) throw new Error('isIn / isNotIn need at least one value');
+    if (constants.length === 0) throw new Error(EMPTY_LIST);
     return constants;
   }
 
@@ -189,7 +192,7 @@ export abstract class Attribute implements Aliasable {
   ): WindowSpecification {
     if (orderBy === undefined) orderBy = ascending ? this.ascending() : this.descending();
     else if (!ascending) {
-      throw new Error('ascending: false cannot be combined with orderBy: give the direction in orderBy, e.g. orderBy: x.descending()');
+      throw new Error('A rank cannot be descending and also have an order of its own: give the direction in the order instead');
     }
     const pbArr = partitionBy === undefined ? [] : Array.isArray(partitionBy) ? partitionBy : [partitionBy];
     const pb = pbArr.map(x => x instanceof Attribute ? x.cwj() : x);

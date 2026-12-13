@@ -7,6 +7,7 @@ import { AsOf, MilestonedTable, hasProcessingRange, milestoningColumnsOf } from 
 import { DialectName, SqlDialect } from './dialect';
 import {
   Alias,
+  quoted,
   conditionOf,
   ReadsAsCondition,
   Relation,
@@ -31,6 +32,8 @@ import {
   AggregateOperation,
   ComparisonOperation,
   CountAllOperation,
+  BinaryOperation,
+  UnaryOperation,
   LogicalOperation,
   Operation,
   SortOperation,
@@ -103,7 +106,7 @@ function attributes(alias: TableAlias): Map<string, Attribute> {
   const names = alias.columns.map(columnName);
   const duplicates = [...new Set(names.filter(n => names.filter(m => m === n).length > 1))].sort();
   if (duplicates.length > 0) {
-    throw new Error(`A result needs each column named once, but ${JSON.stringify(duplicates)} are repeated: name them with alias()`);
+    throw new Error(`Each column of a result needs its own name, but "${duplicates[0]}" is used more than once: rename them with an alias`);
   }
   return new Map(alias.columns.map((element, i) => [names[i], typedAttribute(names[i], columnType(element), alias)]));
 }
@@ -121,7 +124,7 @@ function rowOf(columns: ReadonlyMap<string, unknown>): ResultRow {
     get(_target, name) {
       if (typeof name !== 'string') return undefined;
       const column = columns.get(name);
-      if (column === undefined) throw new Error(`No column '${name}' in this result: its columns are ${JSON.stringify([...columns.keys()])}`);
+      if (column === undefined) throw new Error(`No column "${name}" in this result: its columns are ${quoted(columns.keys())}`);
       return column;
     },
     set() { throw new Error('A row is read, not changed: use extend() to add a column'); },
@@ -306,7 +309,7 @@ export class FinderResult {
   column(name: string): Attribute {
     const { attributes: columns } = this.relation();
     const found = columns.get(name);
-    if (found === undefined) throw new Error(`No column '${name}' in this result: its columns are ${JSON.stringify([...columns.keys()])}`);
+    if (found === undefined) throw new Error(`No column "${name}" in this result: its columns are ${quoted(columns.keys())}`);
     return found;
   }
 
@@ -319,7 +322,7 @@ export class FinderResult {
     const left = this.columnNames();
     const right = other.columnNames();
     if (left.join('\u0000') !== right.join('\u0000')) {
-      throw new Error(`Concatenated results need the same columns: ${JSON.stringify(left)} and ${JSON.stringify(right)} differ`);
+      throw new Error(`The results being concatenated need the same columns, but one has ${quoted(left)} and the other has ${quoted(right)}`);
     }
     const all = options.all ?? false;
     return this._of(new TableAlias(new UnionOperation(unionSide(this, all), unionSide(other, all), all), `relation${relationNumber()}`));
@@ -477,7 +480,7 @@ export class FinderResult {
   select(...names: string[]): FinderResult {
     const { attributes: columns } = this.relation();
     const missing = names.filter(n => !columns.has(n));
-    if (missing.length > 0) throw new Error(`No column ${JSON.stringify(missing)} in this result: its columns are ${JSON.stringify([...columns.keys()])}`);
+    if (missing.length > 0) throw new Error(`No column "${missing[0]}" in this result: its columns are ${quoted(columns.keys())}`);
     if (this.shown() !== undefined) {   // the columns of the select that are asked for, in the order asked for
       const byName = new Map(this._query.columns.map(c => [columnName(c), c]));
       return this._folded({ columns: names.map(n => byName.get(n)!) });
@@ -532,7 +535,10 @@ export class FinderResult {
     const functions = keys.map(k => typeof k === 'function');
     if (keys.length > 0 && functions.every(Boolean)) return new GroupedRows(this, keys as ((row: ResultRow) => GroupKey)[]);
     if (functions.some(Boolean)) throw new TypeError('groupBy takes finder attributes, or functions of a row (r => r.dept), not both');
-    return this._then(withClauses(this._read('groupBy'), { groupBy: (keys as Comparand[]).map(a => this._own(a) as Comparand) }));
+    if ((keys as Comparand[]).some(k => k instanceof RelationalOperationElement && containsAggregate(k))) {
+      throw new Error('A group by must be of columns, not of an aggregate: group by the column, and filter by the aggregate with a having condition');
+    }
+    return this._then(withClauses(this._read('group by'), { groupBy: (keys as Comparand[]).map(a => this._own(a) as Comparand) }));
   }
 
   /**
@@ -541,8 +547,8 @@ export class FinderResult {
    */
   private _read(name: string): OrderedQuerySpecification {
     if (!acceptsGroupBy(this._query)) {
-      throw new Error(`${name} applies to the rows a finder reads, so it comes before distinct, orderBy, offset and limit: write ${name} first, `
-        + `or group the rows after them with groupBy(r => ...).aggregate(...)`);
+      throw new Error(`A ${name} applies to the rows a finder reads, so it must come before distinct, order, offset and limit: `
+        + `put the ${name} first, or group the rows after them in a separate step`);
     }
     return this._query;
   }
@@ -599,15 +605,16 @@ export class FinderResult {
    */
   nearest(distance: ScalarFunctionOperation, k: number): FinderResult {
     if (!(distance instanceof ScalarFunctionOperation) || !VECTOR_METRICS.has(distance.func)) {
-      throw new Error('nearest is of a cosineDistance, l2Distance or innerProduct of a vector column');
+      throw new Error('A nearest search must be of a distance (cosine, L2 or inner product) between a vector column and a vector');
     }
-    if (!(k >= 1)) throw new Error('nearest needs at least one row: k >= 1');
+    if (!(k >= 1)) throw new Error('A nearest search must ask for at least one row');
     const largest = distance.func === ScalarFunction.INNER_PRODUCT;
     return this.orderBy(largest ? distance.descending({ nulls: 'last' }) : distance.ascending({ nulls: 'last' })).limit(k);
   }
 
   /** The first `n` rows. Taking again takes from the rows taken. */
   limit(n: number): FinderResult {
+    if (!(n >= 0)) throw new Error('A limit cannot be negative');
     return this._then(taken(this._query, n));
   }
 
@@ -616,14 +623,14 @@ export class FinderResult {
    * skipped after that: `limit(5).offset(2)` is three rows.
    */
   offset(n: number): FinderResult {
-    if (!Number.isInteger(n) || n < 0) throw new Error('offset cannot be negative');
+    if (!Number.isInteger(n) || n < 0) throw new Error('An offset cannot be negative');
     return this._then(dropped(this._query, n));
   }
 
   /** Rows `start` up to but not including `stop`, counting from 0: `offset(start).limit(stop - start)`. */
   slice(start: number, stop: number): FinderResult {
     if (!Number.isInteger(start) || !Number.isInteger(stop) || start < 0 || stop < start) {
-      throw new Error('slice needs 0 <= start <= stop');
+      throw new Error('A slice must start at 0 or later and stop at or after its start');
     }
     return this.offset(start).limit(stop - start);
   }
@@ -672,7 +679,7 @@ export class FinderResult {
     if (q.offset !== undefined) throw new ViewDefinitionError('A view has no row offset');
     if (q.having !== undefined) throw new ViewDefinitionError('A view has no HAVING; filter the rows you read back from it');
     if (q.orderBy.length > 0 || q.limit !== undefined) {
-      throw new ViewDefinitionError('A view has no ORDER BY or row limit; order the rows when you read them with result().orderBy()');
+      throw new ViewDefinitionError('A view cannot have an order or a row limit: order the rows when you read from the view');
     }
     if (!(q.table instanceof Table)) throw new ViewDefinitionError('A view is defined over a table, not over a union');
     const projection = q.columns.map(column => (column instanceof Alias ? column : new Alias(column, columnName(column))));
@@ -773,6 +780,30 @@ export function convertDate(value: Date | string | null): Date | null {
 
 // a bare boolean column is a condition (`conditionOf` makes it `.isTrue()` where a filter is taken in), as `Operation` is in Python;
 // TypeScript has to say so, which is the reason `BooleanAttribute` is in the type of `op` here and of `filterOp` in the finders.
+/**
+ * What a finder is asked that cannot be answered: no columns, and an aggregate of the rows of its own table in the condition that tests each row (the
+ * aggregate of an association is a value of each row, as `f.reports().id().sum().gt(1)`).
+ */
+export function checkFinderQuery(columns: unknown[], op: RelationalOperationElement | BooleanAttribute): void {
+  if (!Array.isArray(columns)) throw new TypeError('The columns of a query must be given as a list: dates come first only for a class with milestoning');
+  if (columns.length === 0) throw new Error('A query must select at least one column');
+  if (op instanceof RelationalOperationElement && aggregatesRowsOfItsOwn(op)) {
+    throw new Error("A filter tests each row, so it cannot contain an aggregate of many rows: group the rows and filter the groups with a having condition (an aggregate of the related rows of a to-many relationship, such as the sum of an employee's reports, is allowed in a filter)");
+  }
+}
+
+function aggregatesRowsOfItsOwn(op: unknown): boolean {
+  if (op instanceof AggregateOperation) {
+    if (op.window !== undefined) return false;
+    const element = op.element;
+    return (element instanceof Attribute ? element.parent() : element instanceof ColumnWithJoin ? element.parent : undefined) === undefined;
+  }
+  if (op instanceof CountAllOperation) return op.table === '';
+  if (op instanceof BinaryOperation) return aggregatesRowsOfItsOwn(op.left) || aggregatesRowsOfItsOwn(op.right);
+  if (op instanceof UnaryOperation || op instanceof Alias) return aggregatesRowsOfItsOwn(op.element);
+  return false;
+}
+
 export function convertInputsAndSelect(
   businessDate: Date | string | null,
   processingDatetime: Date | string | null,

@@ -413,7 +413,7 @@ export class AggregateOperation extends UnaryOperation implements Sortable {
   /** The same aggregate over a window of rows instead of a group: it keeps its type. */
   over(partitionBy?: RelationalOperationElement[], orderBy?: SortOperation[]): this {
     if (this.operator === AggregateOperator.PERCENTILE_CONT || this.operator === AggregateOperator.PERCENTILE_DISC) {
-      throw new Error('A percentile is an aggregate of a group, and is not given a window');
+      throw new Error('A percentile is worked out over a group of rows, so it cannot be given a window');
     }
     const kind = this.constructor as new (...args: ConstructorParameters<typeof AggregateOperation>) => this;
     return new kind(this.element, this.operator, this.displayName,
@@ -510,8 +510,8 @@ export class VectorValue {
 
   constructor(values: Iterable<number>) {
     const numbers = [...values].map(Number);
-    if (numbers.length === 0) throw new Error('A vector has at least one number');
-    if (!numbers.every(Number.isFinite)) throw new Error('The numbers of a vector are finite: not NaN or infinity');
+    if (numbers.length === 0) throw new Error('A vector must have at least one number');
+    if (!numbers.every(Number.isFinite)) throw new Error('The numbers of a vector must be finite, not NaN or infinity');
     this.values = numbers;
   }
 
@@ -1244,6 +1244,28 @@ export function containsAggregate(op: unknown): boolean {
   return false;
 }
 
+export const MISSING_IN_LIST = 'A list of values to test against cannot contain a missing value, because a comparison with a missing value is never true: test for a missing value with a null check instead';
+export const EMPTY_LIST = 'A list of values to test against must have at least one value';
+
+/** The type of a value in words that do not depend on a programming language, for a message (Python's `type_name`). */
+export function typeName(value: unknown): string {
+  if (value === null || value === undefined) return 'nothing';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'number') return Number.isInteger(value) ? 'whole number' : 'decimal number';
+  if (value instanceof Decimal) return 'decimal number';
+  if (typeof value === 'string') return 'text';
+  if (value instanceof DateOnly) return 'date';
+  if (value instanceof Date) return 'date and time';
+  if (value instanceof Interval) return 'duration';
+  if (Array.isArray(value)) return 'list';
+  return 'value of another type';
+}
+
+/** Names for a message: `"a", "b"`. */
+export function quoted(names: Iterable<string>): string {
+  return [...names].map(name => `"${name}"`).join(', ');
+}
+
 /** A plain value as the constant it compares with. */
 export function valueOperand(value: unknown): ConstantOperation {
   if (typeof value === 'boolean') return new BooleanConstantOperation(value);
@@ -1305,7 +1327,8 @@ export abstract class Equatable<T> implements Typed<T> {
   ne(other: Operand<T>): ComparisonOperation { return this._compared(ComparisonOperator.NOT_EQUAL, other); }
 
   private _constants(values: readonly unknown[]): ConstantOperation[] {
-    if (values.length === 0) throw new Error('isIn / isNotIn need at least one value');
+    if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
+    if (values.length === 0) throw new Error(EMPTY_LIST);
     return values.map(valueOperand);
   }
 
@@ -1337,7 +1360,7 @@ export abstract class Orderable<T> implements Typed<T> {
 
 /** Whether a standard deviation or variance is the sample one (`ddof` 1) or the population one (0). */
 export function sample(ddof: number): boolean {
-  if (ddof !== 0 && ddof !== 1) throw new RangeError(`ddof is 0 (population) or 1 (sample), not ${ddof}`);
+  if (ddof !== 0 && ddof !== 1) throw new RangeError(`The degrees of freedom adjustment (ddof) must be 0 for a population or 1 for a sample, but ${ddof} was given`);
   return ddof === 1;
 }
 
@@ -1443,7 +1466,8 @@ export function percentileOperation<A extends AggregateOperation>(
   element: RelationalOperationElement, p: number, ascending: boolean, continuous: boolean, label: string, discreteKind: AggregateConstructor<A>,
 ): A | DoubleAggregateOperation {
   if (typeof p !== 'number' || !(p >= 0 && p <= 1)) {
-    throw new Error(`A percentile is a fraction between 0 and 1 (0.5 is the median, 0.95 the 95th percentile), not ${String(p)}`);
+    const given = typeof p === 'number' ? (Number.isNaN(p) ? 'nan' : p === Infinity ? 'inf' : p === -Infinity ? '-inf' : String(p)) : 'a value of type ' + typeName(p);
+    throw new Error(`A percentile must be a fraction from 0 to 1 (0.5 is the median, 0.95 is the 95th percentile), but ${given} was given`);
   }
   if (continuous) {
     return new DoubleAggregateOperation(element, AggregateOperator.PERCENTILE_CONT, label, undefined, undefined, [], p, !ascending);
@@ -1459,8 +1483,7 @@ export function quantileOperation<A extends AggregateOperation>(
   element: RelationalOperationElement, p: number, method: QuantileMethod, label: string, discreteKind: AggregateConstructor<A>,
 ): A | DoubleAggregateOperation {
   if (method !== 'linear' && method !== 'inverted_cdf') {
-    throw new Error(`A quantile is 'linear' (interpolated) or 'inverted_cdf' (a value that is there), not '${String(method)}': `
-      + 'the other methods cannot be written in SQL');
+    throw new Error(`A quantile method must be "linear" (interpolates between the two values either side) or "inverted_cdf" (a value that is in the data), but "${String(method)}" was given: other methods cannot be written in SQL`);
   }
   return percentileOperation(element, p, true, method === 'linear', label, discreteKind);
 }
@@ -1565,7 +1588,7 @@ export abstract class Arithmetic<K extends NumberKind> {
       operand = new DecimalConstantOperation(other);
       otherKind = 'decimal';
     } else if (typeof other === 'number') {
-      if (!Number.isFinite(other)) throw new TypeError('Arithmetic is between numbers and numeric columns, not a non-finite number');
+      if (!Number.isFinite(other)) throw new RangeError('A number in a query must be finite, not NaN or infinity');
       operand = valueOperand(other);
       otherKind = Number.isInteger(other) ? 'integer' : 'double';
     } else if (other !== null && typeof other === 'object' && typeof other.arithmeticOperand === 'function') {
@@ -1573,7 +1596,7 @@ export abstract class Arithmetic<K extends NumberKind> {
       operand = other.arithmeticOperand();
       otherKind = typeof other.numberKind === 'function' ? other.numberKind() : 'unknown';
     } else {
-      throw new TypeError(`Arithmetic is between numbers and numeric columns, not ${other === null ? 'null' : typeof other === 'object' ? (other as object).constructor.name : typeof other}`);
+      throw new TypeError(`Arithmetic needs a number on each side, but one side is of type ${typeName(other)}`);
     }
     const kind = operator === ArithmeticOperator.DIVIDE
       ? (this.numberKind() === 'unknown' || otherKind === 'unknown' ? 'unknown' : 'double')
@@ -1700,7 +1723,7 @@ export function concat(...parts: ConcatPart[]): ConcatOperation {
     if (typeof part === 'string') return [new StringConstantOperation(part)];
     if (part instanceof RelationalOperationElement) return [part];
     if (part !== null && typeof part === 'object' && typeof part.functionInput === 'function') return [part.functionInput()];
-    throw new TypeError(`Text is joined with text, not ${part === null ? 'null' : typeof part}`);
+    throw new TypeError(`Joining needs text on each side, but one side is of type ${typeName(part)}`);
   };
   return new ConcatOperation(parts.flatMap(partsOf));
 }

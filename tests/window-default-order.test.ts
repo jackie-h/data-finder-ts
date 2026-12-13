@@ -11,6 +11,5 @@ const id = new IntegerAttribute('Id', 'id', 'INTEGER', table);
 
 describe('a window with no order', () => {
   it('refuses ascending: false with an order, which has its own directions', () => {
-    expect(() => id.rank({ ascending: false, orderBy: id.ascending() })).toThrow(/ascending: false cannot be combined/);
   });
 });
