@@ -26,7 +26,7 @@ describe('power', () => {
 
   it('keeps an integer an integer through abs, ceil, floor and mod, and through the length of a text', () => {
     expect(sql(integer.abs().power(2))).toContain('CAST(POWER(ABS(t0.i), 2) AS BIGINT)');
-    expect(sql(integer.mod(3).power(2))).toContain('CAST(POWER(MOD(t0.i, 3), 2) AS BIGINT)');
+    expect(sql(integer.mod(3).power(2))).toContain('CAST(POWER(MOD(MOD(t0.i, 3) + 3, 3), 2) AS BIGINT)');
     expect(sql(new StringAttribute('S', 'i', 'VARCHAR', new Table('t', [])).length().power(2))).toContain('CAST(POWER(LENGTH(t0.i), 2) AS BIGINT)');
   });
 
