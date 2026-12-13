@@ -298,8 +298,9 @@ describe('ViewResult', () => {
     expect(result.timeout(500)).toBe(result);
   });
 
-  it('toSql is the create view DDL', () => {
-    expect(new ViewResult(makeView()).toSql()).toBe('CREATE OR REPLACE VIEW reporting.trades_v AS SELECT t0.sym AS "symbol" FROM trades AS t0');
+  it('toSql is the statements that create the view', () => {
+    expect(new ViewResult(makeView()).toSql()).toBe('CREATE SCHEMA IF NOT EXISTS "reporting"\n'
+      + 'CREATE OR REPLACE VIEW "reporting"."trades_v" AS SELECT t0.sym AS "symbol" FROM trades AS t0');
   });
 
   it('toSql can be written for another dialect', () => {

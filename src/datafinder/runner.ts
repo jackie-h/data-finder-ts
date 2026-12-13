@@ -1,5 +1,5 @@
 import { Attribute, Comparand } from './attribute';
-import { querySqlToString, viewSqlToString } from './sql-generator';
+import { querySqlToString, viewSqlToString, viewStatements } from './sql-generator';
 import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, taken, withClauses } from './sql-query-builder';
 import { BooleanAttribute, typedAttribute } from './typed-attributes';
 import { View, ViewDefinitionError } from '../model/view';
@@ -737,8 +737,9 @@ export class ViewResult {
     return this;
   }
 
+  /** The statements that create the view, one to a line: its schema, and the CREATE of the view with its SELECT. */
   toSql(dialect: DialectName | SqlDialect = 'postgres'): string {
-    return viewSqlToString(this._view, dialect);
+    return viewStatements(this._view, dialect).join('\n');
   }
 
   async toRows(): Promise<Row[]> {

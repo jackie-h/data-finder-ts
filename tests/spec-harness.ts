@@ -138,8 +138,7 @@ export async function runExpectation(
   if (backend === 'duckdb') {
     expectSparkSql(result, expected);   // needs no Spark, so the specs that the Spark run skips are checked too
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
-    // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
-    const sql = result.toSql('duckdb').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+    const sql = result.toSql('duckdb').trim();
     if (expected.sql !== undefined) {
       const same = sql === expected.sql.trim();
       const name = expect.getState().currentTestName;
