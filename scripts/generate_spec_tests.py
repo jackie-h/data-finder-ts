@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(strip_removes_spaces_and_not_a_tab)$',
-     'Spark writes a tab and a quote in a string literal as an escape (data-finder 67ec9872)'),
     (r'^(asin_and_acos_of_an_integer_modulo_two|cosine_distance_of_each_company|decimal_constant_functions|inner_product_of_each_company|integer_constant_functions|l2_distance_of_each_company|mod_of_a_decimal_is_never_negative|mod_of_integers_of_each_sign_is_never_negative|mod_operator|mod_price_by_10|nearest_in_each_category_is_a_rank_within_the_category|nearest_with_its_distance_selected|round_of_a_decimal_halfway_rounds_to_the_even_number|round_of_a_decimal_to_places_that_include_ties_and_tens|round_of_a_value_halfway_rounds_to_the_even_number|round_of_an_integer_to_the_tens|round_price_no_decimals|round_price_one_decimal|the_type_of_a_power_of_an_integer|trigonometric_and_exponential_functions)$',
      'mod is never negative and round goes to the even number on a tie (data-finder 57ea3e1f)'),
     (r'^(a_running_all_and_any_of_booleans_in_each_account|all_and_any_leave_out_a_missing_value|all_and_any_of_a_condition_per_group|all_and_any_of_a_group_of_only_missing_values_are_the_identity|all_and_any_of_no_rows_are_the_identity)$',

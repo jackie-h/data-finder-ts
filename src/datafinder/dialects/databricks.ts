@@ -10,7 +10,8 @@ export const DATABRICKS: SqlDialect = {
   quoteIdentifier: name => '`' + name.replaceAll('`', '``') + '`',
   // a backslash starts an escape in a Databricks string literal, and a doubled quote is not one: Spark reads
   // 'it''s' as the two literals 'it' and 's' and joins them, losing the quote. A quote is escaped with a backslash.
-  stringLiteral: value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'",
+  // A tab is written as the escape \t, as Spark SQL from the Python generator has it.
+  stringLiteral: value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\t', '\\t') + "'",
   doubleType: 'DOUBLE',
   integerType: 'INT',
   currentTimestamp: 'CURRENT_TIMESTAMP()',
