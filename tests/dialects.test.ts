@@ -141,9 +141,10 @@ describe('what differs', () => {
     const days = day.diffDays(new Date('2024-01-01'));
     // a date minus a date is a number of days in Postgres and DuckDB and an interval in Spark, but the difference of two timestamps is an interval
     // in all of them, so the days are the DAY of that interval
-    const interval = "EXTRACT(DAY FROM (CAST(CAST('2024-01-01 00:00:00' AS DATE) AS TIMESTAMP) - CAST(CAST(t0.day AS DATE) AS TIMESTAMP)))";
+    const interval = (type: string) => `EXTRACT(DAY FROM (CAST(CAST('2024-01-01 00:00:00' AS DATE) AS ${type}) - CAST(CAST(t0.day AS DATE) AS ${type})))`;
     for (const dialect of DIALECTS) {
-      expect(sql(dialect, days)).toContain(interval);
+      // Spark's TIMESTAMP has the time zone of the session: a datetime is a TIMESTAMP_NTZ there
+      expect(sql(dialect, days)).toContain(interval(dialect === 'databricks' ? 'TIMESTAMP_NTZ' : 'TIMESTAMP'));
       expect(sql(dialect, days)).not.toContain('DATEDIFF');
     }
   });

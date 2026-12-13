@@ -27,7 +27,7 @@ export const DATABRICKS: SqlDialect = {
   // Spark puts a missing value first in an ascending order and last in a descending one, so that is said only where it is not the case
   sortSuffix: sort => (sort.direction === SortDirection.ASC ? ' ASC' + (sort.nullsFirst ? '' : ' NULLS LAST') : ' DESC' + (sort.nullsFirst ? ' NULLS FIRST' : '')),
   dateLiteral: quoted => `CAST(${quoted} AS DATE)`,
-  timestampLiteral: quoted => `CAST(${quoted} AS TIMESTAMP)`,
+  timestampLiteral: quoted => `CAST(${quoted} AS TIMESTAMP_NTZ)`,
   truncPart: part => part.toUpperCase(),
   exists: select => `EXISTS(${select})`,
   functionName: name => ({ CEILING: 'CEIL', VAR_SAMP: 'VARIANCE' } as Record<string, string>)[name] ?? name,
@@ -37,14 +37,16 @@ export const DATABRICKS: SqlDialect = {
   // the Postgres forms, where Spark does what Postgres does not: the seconds between two timestamps are UNIX_SECONDS (a timestamp minus a
   // timestamp is an interval, which EXTRACT(EPOCH) cannot read)
   dateDiff(unit, from, to) {
-    if (unit === DatePart.YEAR || unit === DatePart.MONTH || unit === DatePart.DAY) return POSTGRES.dateDiff(unit, from, to);
-    if (unit === DatePart.WEEK) return POSTGRES.dateDiff(unit, from, to).replaceAll("DATE_TRUNC('week'", "DATE_TRUNC('WEEK'");
+    // a datetime has no zone, and Spark's TIMESTAMP is the one of the session's time zone: the casts are to TIMESTAMP_NTZ
+    const withoutZone = (sql: string) => sql.replaceAll('AS TIMESTAMP)', 'AS TIMESTAMP_NTZ)');
+    if (unit === DatePart.YEAR || unit === DatePart.MONTH || unit === DatePart.DAY) return withoutZone(POSTGRES.dateDiff(unit, from, to));
+    if (unit === DatePart.WEEK) return withoutZone(POSTGRES.dateDiff(unit, from, to)).replaceAll("DATE_TRUNC('week'", "DATE_TRUNC('WEEK'");
     const seconds = SECONDS_PER[unit];
     if (seconds === undefined) {
       throw new Error(`A difference between dates is counted in years, months, weeks, days, hours, minutes or seconds, not ${unit}`);
     }
     const part = unit.toUpperCase();
-    const epoch = (time: string) => `UNIX_SECONDS(DATE_TRUNC('${part}', CAST(${time} AS TIMESTAMP)))`;
+    const epoch = (time: string) => `UNIX_SECONDS(DATE_TRUNC('${part}', CAST(${time} AS TIMESTAMP_NTZ)))`;
     return `CAST((${epoch(to)} - ${epoch(from)}) / ${seconds} AS BIGINT)`;
   },
   // REGEXP_LIKE searches anywhere in the text
