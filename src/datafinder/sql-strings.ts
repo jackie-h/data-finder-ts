@@ -325,8 +325,14 @@ handle(AggregateOperation, (node, d) => {
     const values = node.operator === AggregateOperator.PERCENTILE_CONT ? cast(element, d.doubleType) : element;
     return d.percentile(node.operator, String(node.fraction), values, node.fromLargest);
   }
-  const boolean = (node.operator === AggregateOperator.BOOL_AND || node.operator === AggregateOperator.BOOL_OR) && node.element instanceof ComparisonOperation;
-  return call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), boolean ? d.booleanArgument(element) : element) + over(node.window, d);
+  const boolean = (node.operator === AggregateOperator.BOOL_AND || node.operator === AggregateOperator.BOOL_OR) && isCondition(node.element);
+  const sql = call(d.functionName(AGGREGATE_SQL_NAMES[node.operator] ?? node.operator), boolean ? d.booleanArgument(element) : element) + over(node.window, d);
+  if (node.operator === AggregateOperator.BOOL_AND || node.operator === AggregateOperator.BOOL_OR) {
+    // all of nothing is true and any of nothing is false, the identities of AND and OR: SQL's BOOL_AND and BOOL_OR leave a missing value out, and give
+    // NULL for a group with no other, or no rows
+    return call('COALESCE', sql, node.operator === AggregateOperator.BOOL_AND ? 'TRUE' : 'FALSE');
+  }
+  return sql;
 });
 
 /**

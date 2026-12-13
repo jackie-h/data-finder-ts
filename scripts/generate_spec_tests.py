@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(a_running_all_and_any_of_booleans_in_each_account|all_and_any_leave_out_a_missing_value|all_and_any_of_a_condition_per_group|all_and_any_of_a_group_of_only_missing_values_are_the_identity|all_and_any_of_no_rows_are_the_identity)$',
-     'all() and any() of no rows, or of only missing values, are the identities of AND and OR (data-finder 69395afa)'),
     (r'^(having_on_the_upper_case_of_joined_text|the_upper_case_of_joined_text_in_a_select)$',
      'a function of the joined text of a group, in a HAVING or a column (data-finder d75da572)'),
     (r'^(a_combined_condition_as_a_column|a_comparison_as_a_column|a_comparison_with_a_missing_value_is_false|a_condition_on_a_double_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|a_condition_that_is_a_column_of_a_result_is_a_boolean_that_can_be_tested_in_a_list|an_equality_and_an_inequality_of_a_missing_value_are_columns|contains_starts_with_and_ends_with_of_text_with_a_quote|every_kind_of_condition_on_a_missing_value_is_false_as_a_column|two_date_columns_compared|two_datetime_columns_compared|two_decimal_columns_compared|two_double_columns_compared|two_integer_columns_compared|two_integer_columns_compared_as_they_were)$',
