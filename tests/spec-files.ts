@@ -84,7 +84,9 @@ export function readResult(file: string, labels: Record<string, string> = {}): {
 }
 
 interface SpecJson {
-  result: string;
+  result?: string;
+  /** A spec of an error: the query is refused, with an error of this kind (`value` or `type`) and message. */
+  error?: { kind: string; message: string };
   sql_contains?: Record<string, string>;
   sql_not_contains?: Record<string, string>;
   skip?: Record<string, string>;
@@ -96,8 +98,9 @@ export function specExpectation(suite: string, group: string, name: string, extr
   const dir = path.join(specsDir(), suite, group);
   const spec: SpecJson = JSON.parse(readFileSync(path.join(dir, `${name}.json`), 'utf8'));
   const labels = LABELS[name] ?? {};
-  const { columns, rows } = readResult(path.join(dir, spec.result), labels);
+  const { columns, rows } = spec.result === undefined ? { columns: [], rows: [] } : readResult(path.join(dir, spec.result), labels);
   const expected: Expectation = { columns, rows };
+  if (spec.error !== undefined) expected.error = spec.error;
   const sqlFile = path.join(sqlDir(), suite, group, `${name}.sql`);
   if (existsSync(sqlFile)) {
     let sql = readFileSync(sqlFile, 'utf8').trim();
