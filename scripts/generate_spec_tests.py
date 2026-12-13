@@ -62,8 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    (r'^(having_on_the_upper_case_of_joined_text|the_upper_case_of_joined_text_in_a_select)$',
-     'a function of the joined text of a group, in a HAVING or a column (data-finder d75da572)'),
     (r'^(when_of_an_exists)$',
      'the tables of a subquery in a CASE are numbered after the ones of its outer query'),
     (r'^(an_ancestor_nothing_projects_is_pinned_too|each_trade_sees_the_account_applicable_when_it_was_recorded|filter_on_a_joined_column|filter_on_a_root_column|grouped_view_groups_by_the_validity_columns_too|view_of_root_columns_adds_the_validity_columns)$',
