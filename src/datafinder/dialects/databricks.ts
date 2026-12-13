@@ -16,6 +16,10 @@ export const DATABRICKS: SqlDialect = {
   currentTimestamp: 'CURRENT_TIMESTAMP()',
   columnName: name => name,
   extractPart: part => part,
+  // Spark's SECOND is an exact DECIMAL(8, 6) with the fraction (59.5): the second of the time is the whole second, as it is elsewhere
+  extractSecond: element => `FLOOR(EXTRACT(SECOND FROM ${element}))`,
+  // Spark cannot extract the microseconds, so the whole microseconds of its SECOND, with its fraction, are taken and the part after the second is the remainder
+  extractMicrosecond: element => `CAST((EXTRACT(SECOND FROM ${element}) * 1000000) AS BIGINT) % 1000000`,
   percentile: (operator, fraction, values, fromLargest) => `${operator}(${fraction}) WITHIN GROUP (ORDER BY ${values}${fromLargest ? ' DESC NULLS FIRST' : ' ASC NULLS LAST'})`,
   booleanArgument: comparison => comparison,
   notIn: (element, values) => `NOT ${element} IN ${values}`,

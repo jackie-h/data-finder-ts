@@ -2,7 +2,7 @@
  * The SQL string of a query, written from the class form of `sql-query-builder`: the spelling of operators, literals, dates, intervals and
  * functions, and an expression written out.
  */
-import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator } from '../model/relational';
+import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator, DateTimeMicros } from '../model/relational';
 import { Operation, RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect } from './dialect';
 import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
@@ -13,7 +13,10 @@ export const JOIN_WORDS: Record<JoinKind, string> = {
 
 export function sqlFormatDatetime(value: Date): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}'`;
+  // the fraction only when there is one, so a time of whole seconds is written as it always was
+  const micros = value instanceof DateTimeMicros ? value.microOfSecond : value.getUTCMilliseconds() * 1000;
+  const fraction = micros ? `.${pad(micros, 6)}` : '';
+  return `'${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}${fraction}'`;
 }
 
 export function sqlFormatDate(value: Date): string {
@@ -346,7 +349,10 @@ handle(ScalarFunctionOperation, (node, d) => {
 
 handle(DateExtractOperation, (node, d) => {
   const element = toSqlString(node.element, d);
-  return node.part === DatePart.ISODOW ? d.isoDayOfWeek(element) : extract(d.extractPart(node.part), element);
+  if (node.part === DatePart.ISODOW) return d.isoDayOfWeek(element);
+  if (node.part === DatePart.SECOND) return d.extractSecond(element);
+  if (node.part === DatePart.MICROSECOND) return d.extractMicrosecond(element);
+  return extract(d.extractPart(node.part), element);
 });
 handle(RecentDayOfWeekOperation, (node, d) => {
   const date = cast(toSqlString(node.element, d), 'DATE');

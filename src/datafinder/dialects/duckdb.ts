@@ -39,6 +39,8 @@ export const DUCKDB: SqlDialect = {
   functionName: name => ({ CEILING: 'CEIL', VAR_SAMP: 'VARIANCE' } as Record<string, string>)[name] ?? name,
   mod: (left, right) => `${left} % ${right}`,
   extractPart: part => (part === 'DOY' ? 'DAYOFYEAR' : part),
+  extractSecond: element => `EXTRACT(SECOND FROM ${element})`,
+  extractMicrosecond: element => `EXTRACT(MICROSECOND FROM ${element}) % 1000000`,
   notIn: (element, values) => `NOT ${element} IN ${values}`,
   columnName: name => (RESERVED.has(name.toLowerCase()) ? `"${name}"` : name),
   dateDiff: (unit, from, to) => POSTGRES.dateDiff(unit, from, to).replace(/DATE_TRUNC\('(\w+)'/g, (_, part: string) => `DATE_TRUNC('${part.toUpperCase()}'`),

@@ -60,6 +60,12 @@ export interface SqlDialect {
   /** The name of the part of a date that `EXTRACT` reads (`DOY`), where the database spells it otherwise. */
   extractPart(part: string): string;
 
+  /** The whole second of `element`, as a number. */
+  extractSecond(element: string): string;
+
+  /** The microseconds of the second of `element` (0 to 999999): the part after the whole second. */
+  extractMicrosecond(element: string): string;
+
   /** `element` is not in the list `values` (SQL, in brackets). */
   notIn(element: string, values: string): string;
 

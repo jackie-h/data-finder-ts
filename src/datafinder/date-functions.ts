@@ -114,6 +114,12 @@ export abstract class DateTimeFunctions extends CalendarFunctions {
   /** Extract the second (0–59). */
   second(): DateExtractOperation { return new DateExtractOperation(this.functionInput(), DatePart.SECOND, 'Second ' + this.functionLabel()); }
 
+  /**
+   * Extract the microseconds of the second (0–999999): the part after the whole second, so 23:59:59.5 has second 59 and microsecond 500000.
+   * A time held to more than microseconds is cut to them, not rounded.
+   */
+  microsecond(): DateExtractOperation { return new DateExtractOperation(this.functionInput(), DatePart.MICROSECOND, 'Microsecond ' + this.functionLabel()); }
+
   /** Add `n` hours to this timestamp. */
   addHours(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.HOUR, true, 'Add Hours ' + this.functionLabel()); }
   /** Add `n` minutes to this timestamp. */
