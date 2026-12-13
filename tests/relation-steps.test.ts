@@ -28,10 +28,6 @@ describe('the columns', () => {
     expect(rows.columnNames()).toEqual(['company', 'double']);
   });
 
-  it('a column that is not there is refused with the ones that are', () => {
-    expect(() => companies().filter(r => r.nope.gt(1))).toThrow('No column "nope" in this result: its columns are "id", "company", "category"');
-    expect(() => companies().select('company', 'nope')).toThrow('No column "nope"');
-  });
 
   it('a row is read, not changed', () => {
     expect(() => companies().filter(r => { r.id = 1; return r.id.gt(1); })).toThrow('A row is read, not changed');

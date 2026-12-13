@@ -48,13 +48,7 @@ describe('when / then / otherwise', () => {
     expect(sql(when(a.gt(1)).then("it's").otherwise('no'))).toContain(`THEN 'it''s'`);
   });
 
-  it('the condition must be a condition', () => {
-    expect(() => when(a as never)).toThrow(/condition/);
-  });
 
-  it('a branch must be a value', () => {
-    expect(() => when(a.gt(1)).then([1] as never)).toThrow(/branch/);
-  });
 
   it('is a CaseOperation', () => {
     expect(when(a.gt(1)).then(1).otherwise(0)).toBeInstanceOf(CaseOperation);

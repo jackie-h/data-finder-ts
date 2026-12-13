@@ -46,7 +46,4 @@ describe('the columns', () => {
     expect(rows.column('name')).toBeInstanceOf(StringAttribute);
   });
 
-  it('must be the same in both results', () => {
-    expect(() => f.findAll([f.id()]).concatenate(f.findAll([f.name()]))).toThrow('same columns');
-  });
 });

@@ -24,8 +24,6 @@ describe('a vector attribute', () => {
     expect(embedding.l2Distance([1, 0, 0]).displayName).toBe('L2 Distance Embedding');
   });
 
-  it('refuses a vector of another length, and one that is not finite', () => {
-  });
 
   it('is written for each database', () => {
     const distance = embedding.cosineDistance([1, 0.2, 0]);
@@ -48,6 +46,4 @@ describe('nearest', () => {
     expect(result.nearest(embedding.innerProduct([1, 0, 0]), 2).toSql()).toMatch(/ORDER BY INNER_PRODUCT\(.*\) DESC NULLS LAST LIMIT 2$/);
   });
 
-  it('is of a distance, and of at least one row', () => {
-  });
 });

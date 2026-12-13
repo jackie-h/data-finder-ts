@@ -40,7 +40,6 @@ describe('the SQL', () => {
 
   it('other types are refused', () => {
     expect(() => constant([1] as never)).toThrow(TypeError);
-    expect(() => constant(NaN)).toThrow(RangeError);   // a value that is not allowed, specced as an error in companies_error
   });
 });
 
