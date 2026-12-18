@@ -47,7 +47,7 @@ export function viewStatements(view: View, dialect: DialectName | SqlDialect = '
   const d = dialectOf(dialect);
   const schema = d.quoteIdentifier(view.schema);
   const select = viewSqlToString(view, d).replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
-  return [`CREATE SCHEMA IF NOT EXISTS ${schema}`, `CREATE OR REPLACE VIEW ${schema}.${d.quoteIdentifier(view.name)} AS ${select}`];
+  return [`CREATE SCHEMA IF NOT EXISTS ${schema}`, ...d.createView(`${schema}.${d.quoteIdentifier(view.name)}`, select)];
 }
 
 export function viewSqlToString(view: View, dialect: DialectName | SqlDialect = 'postgres'): string {

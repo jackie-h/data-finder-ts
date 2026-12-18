@@ -11,6 +11,6 @@ describe('the SQL', () => {
     const person = new Table('person', []);
     const join = JoinOperation.onKeys('Firm', new Table('firm', []), new Column('ID', 'INT', new Table('person', []), true), new Column('FIRMID', 'INT', new Table('firm', [])), JoinKind.LEFT);
     const name = new StringAttribute('Name', 'NAME', 'VARCHAR', new Table('firm', []), new JoinTreeNodeOperation(join));
-    expect(toSql(null, null, [name], person, new NoOperation()).endsWith('ON (t0.ID = t1.FIRMID)')).toBe(true);
+    expect(toSql(null, null, [name], person, new NoOperation()).endsWith('ON ("t0"."ID" = "t1"."FIRMID")')).toBe(true);
   });
 });

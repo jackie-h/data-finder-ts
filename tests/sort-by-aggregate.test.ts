@@ -14,7 +14,7 @@ describe('the SQL', () => {
 
   it('orders by a function of a column', () => {
     const sql = toSql(null, null, [key], table, new NoOperation(), [key.toUpperCase().descending()]);
-    expect(sql.endsWith('ORDER BY UPPER(t0.category) DESC NULLS LAST')).toBe(true);
+    expect(sql.endsWith('ORDER BY UPPER("t0"."category") DESC NULLS LAST')).toBe(true);
   });
 
 });

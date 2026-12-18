@@ -15,6 +15,10 @@ export const DATABRICKS: SqlDialect = {
   doubleType: 'DOUBLE',
   integerType: 'INT',
   currentTimestamp: 'CURRENT_TIMESTAMP()',
+  identifier: name => name,
+  intervalLiteral: (amount, unit) => `INTERVAL '${amount}' ${unit}`,
+  substring: (element, start, length) => `SUBSTRING(${element}, ${start}${length === undefined ? '' : `, ${length}`})`,
+  createView: (name, select) => [`CREATE OR REPLACE VIEW ${name} AS ${select}`],
   columnName: name => name,
   extractPart: part => part,
   // Spark's SECOND is an exact DECIMAL(8, 6) with the fraction (59.5): the second of the time is the whole second, as it is elsewhere

@@ -11,6 +11,6 @@ const attr = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
 describe('string literals are escaped', () => {
   it('orElse defaults', () => {
     const sql = toSql(null, null, [attr.orElse("it's")], table, new NoOperation());
-    expect(sql).toContain("COALESCE(t0.name, 'it''s')");
+    expect(sql).toContain(`COALESCE("t0"."name", 'it''s')`);
   });
 });

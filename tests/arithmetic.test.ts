@@ -8,7 +8,7 @@ const a = new DoubleAttribute('A', 'a', 'DOUBLE', new Table('t', []));
 const b = new DoubleAttribute('B', 'b', 'DOUBLE', new Table('t', []));
 const select = (...columns: Parameters<typeof toSql>[2]) =>
   toSql(null, null, columns, new Table('t', [new Column('a', 'DOUBLE', new Table('t', [])), new Column('b', 'DOUBLE', new Table('t', []))]), new NoOperation());
-const one = (expression: ArithmeticOperation) => select(expression).replace(/^SELECT (.*) AS "Expression" FROM t AS t0$/, '$1');
+const one = (expression: ArithmeticOperation) => select(expression).replace(/^SELECT (.*) AS "Expression" FROM "t" AS "t0"$/, '$1');
 
 // the operators, a number on either side, the brackets of a sum in a product, of a difference of a difference and of a product in a sum, a name and a
 // filter on a result are specced (one_column_times_another, a_sum_inside_a_product_needs_brackets, filter_on_arithmetic ...): what is left is here
@@ -16,15 +16,15 @@ describe('the SQL', () => {
 
 
   it.each([
-    ['a / (b * 2)', a.dividedBy(b.times(2)), 't0.a / (t0.b * 2)'],
-    ['(a / b) * 2', a.dividedBy(b).times(2), 't0.a / t0.b * 2'],
-    ['a + (b + 1)', a.plus(b.plus(1)), 't0.a + t0.b + 1'],
+    ['a / (b * 2)', a.dividedBy(b.times(2)), '"t0"."a" / ("t0"."b" * 2)'],
+    ['(a / b) * 2', a.dividedBy(b).times(2), '"t0"."a" / "t0"."b" * 2'],
+    ['a + (b + 1)', a.plus(b.plus(1)), '"t0"."a" + "t0"."b" + 1'],
   ])('parentheses only where the meaning needs them: %s', (_label, expression, expected) => {
     expect(one(expression)).toBe(expected);
   });
 
   it('is grouped by the other columns when it holds an aggregate', () => {
-    expect(select(b, a.sum().dividedBy(a.count())).endsWith('GROUP BY t0.b')).toBe(true);
+    expect(select(b, a.sum().dividedBy(a.count())).endsWith('GROUP BY "t0"."b"')).toBe(true);
   });
 
 
@@ -37,7 +37,7 @@ describe('the SQL', () => {
 
   it('a result is sorted', () => {
     expect(toSql(null, null, [a], new Table('t', [new Column('a', 'DOUBLE', new Table('t', []))]), new NoOperation(), [a.times(2).descending()]))
-      .toContain('ORDER BY t0.a * 2 DESC');
+      .toContain('ORDER BY "t0"."a" * 2 DESC');
   });
 });
 

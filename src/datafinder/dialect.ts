@@ -45,6 +45,18 @@ export interface SqlDialect {
   /** The name of a function or an aggregate where the database spells it other than Postgres does. */
   functionName(name: string): string;
 
+  /** `INTERVAL '7' DAY`: PostgreSQL's SQL has the amount and the unit in one string, `INTERVAL '7 DAY'`, as Python's translation of the SQL has it. */
+  intervalLiteral(amount: string, unit: string): string;
+
+  /** A part of the text from `start` (1-based), `length` characters of it if given: PostgreSQL's SQL is `SUBSTRING(x FROM 2 FOR 3)`. */
+  substring(element: string, start: string, length?: string): string;
+
+  /** The statements that make a view from its SELECT, after the one that makes its schema: PostgreSQL's drops the view and creates it. */
+  createView(qualifiedName: string, select: string): string[];
+
+  /** A table, schema or table alias name as it is written: PostgreSQL's SQL quotes each, as Python's translation of the SQL does; the others write it as it is. */
+  identifier(name: string): string;
+
   /** A column name as it is written after its table alias: quoted where the database reserves the word. */
   columnName(name: string): string;
 

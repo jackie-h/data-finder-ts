@@ -18,9 +18,9 @@ describe('join filters are per query', () => {
     const second = build(at('2023-12-01T12:00:00Z'));
 
     const firstSql = querySqlToString(first);
-    expect(firstSql).toContain("t1.in_z <= '2021-06-01 12:00:00'");
+    expect(firstSql).toContain(`"t1"."in_z" <= '2021-06-01 12:00:00'`);
     expect(firstSql).not.toContain('2023-12-01');
-    expect(querySqlToString(second)).toContain("t1.in_z <= '2023-12-01 12:00:00'");
+    expect(querySqlToString(second)).toContain(`"t1"."in_z" <= '2023-12-01 12:00:00'`);
   });
 
   it('rendering the same query twice gives the same SQL', () => {

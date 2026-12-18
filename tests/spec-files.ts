@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { Interval } from '../src/model/relational';
-import { specsDir, sqlDir, sparkSqlDir, ts, type Expectation } from './spec-harness';
+import { specsDir, sqlDir, sparkSqlDir, postgresSqlDir, ts, type Expectation } from './spec-harness';
 
 /** Result labels that follow the TypeScript method name where it deliberately differs from Python's (`strip` is `trim`, `fill_null` is `orElse`). */
 const LABELS: Record<string, Record<string, string>> = {
@@ -113,6 +113,12 @@ export function specExpectation(suite: string, group: string, name: string, extr
     let sql = readFileSync(sparkFile, 'utf8').trim();
     for (const [from, to] of Object.entries(labels)) sql = sql.replaceAll(`\`${from}\``, `\`${to}\``);
     expected.sparkSql = sql;
+  }
+  const postgresFile = path.join(postgresSqlDir(), suite, group, `${name}.sql`);
+  if (existsSync(postgresFile)) {
+    let sql = readFileSync(postgresFile, 'utf8').trim();
+    for (const [from, to] of Object.entries(labels)) sql = sql.replaceAll(`"${from}"`, `"${to}"`);
+    expected.postgresSql = sql;
   }
   if (spec.sql_contains?.duckdb !== undefined) expected.sqlContains = spec.sql_contains.duckdb;
   if (spec.sql_not_contains?.duckdb !== undefined) expected.unexpectedSql = spec.sql_not_contains.duckdb;

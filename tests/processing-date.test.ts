@@ -24,23 +24,23 @@ function sqlFor(processing: Date | string): string {
 describe('processing date rendering', () => {
   it('renders a date string as a date literal', () => {
     const sql = sqlFor('2017-06-11');
-    expect(sql).toContain("in_z <= '2017-06-11'");
-    expect(sql).toContain("out_z > '2017-06-11'");
+    expect(sql).toContain("\"in_z\" <= '2017-06-11'");
+    expect(sql).toContain("\"out_z\" > '2017-06-11'");
     expect(sql).not.toContain('00:00:00');
   });
 
   it('renders a DateOnly as a date literal', () => {
-    expect(sqlFor(new DateOnly('2017-06-11'))).toContain("in_z <= '2017-06-11'");
+    expect(sqlFor(new DateOnly('2017-06-11'))).toContain("\"in_z\" <= '2017-06-11'");
   });
 
   it('renders a datetime string as a timestamp literal', () => {
     const sql = sqlFor('2017-06-11 10:30:00');
-    expect(sql).toContain("in_z <= '2017-06-11 10:30:00'");
-    expect(sql).toContain("out_z > '2017-06-11 10:30:00'");
+    expect(sql).toContain("\"in_z\" <= '2017-06-11 10:30:00'");
+    expect(sql).toContain("\"out_z\" > '2017-06-11 10:30:00'");
   });
 
   it('renders a Date as a timestamp literal, even at midnight', () => {
-    expect(sqlFor(new Date('2017-06-11T00:00:00Z'))).toContain("in_z <= '2017-06-11 00:00:00'");
+    expect(sqlFor(new Date('2017-06-11T00:00:00Z'))).toContain("\"in_z\" <= '2017-06-11 00:00:00'");
   });
 
   it('keeps a date string a DateOnly and a datetime string a plain Date', () => {
@@ -51,7 +51,7 @@ describe('processing date rendering', () => {
 
   it('renders a DateOnly in a hand-built filter', () => {
     const op = new DateTimeAttribute('Start', 'in_z', 'TIMESTAMP', new Table('trades', []));
-    expect(toSql(null, null, [id], table(), op.lte(new DateOnly('2017-06-11')))).toContain("in_z <= '2017-06-11'");
+    expect(toSql(null, null, [id], table(), op.lte(new DateOnly('2017-06-11')))).toContain("\"in_z\" <= '2017-06-11'");
   });
 });
 
@@ -60,12 +60,12 @@ describe('DateTimeAttribute compared with a date', () => {
   const where = (op: ReturnType<typeof attr.eq>) => toSql(null, null, [id], new Table('trades', []), op).split(' WHERE ')[1];
 
   it('renders a DateOnly or a date string as a date literal', () => {
-    expect(where(attr.lte(new DateOnly('2017-06-11')))).toBe("t0.in_z <= '2017-06-11'");
-    expect(where(attr.gt('2017-06-11'))).toBe("t0.in_z > '2017-06-11'");
-    expect(where(attr.eq('2017-06-11'))).toBe("t0.in_z = '2017-06-11'");
+    expect(where(attr.lte(new DateOnly('2017-06-11')))).toBe(`"t0"."in_z" <= '2017-06-11'`);
+    expect(where(attr.gt('2017-06-11'))).toBe("\"t0\".\"in_z\" > '2017-06-11'");
+    expect(where(attr.eq('2017-06-11'))).toBe("\"t0\".\"in_z\" = '2017-06-11'");
   });
 
   it('renders a Date as a timestamp literal', () => {
-    expect(where(attr.lt(new Date('2017-06-11T10:30:00Z')))).toBe("t0.in_z < '2017-06-11 10:30:00'");
+    expect(where(attr.lt(new Date('2017-06-11T10:30:00Z')))).toBe(`"t0"."in_z" < '2017-06-11 10:30:00'`);
   });
 });
