@@ -512,8 +512,9 @@ export class DateTimeAttribute extends Attribute {
     optional: boolean = false,
   ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
 
+  // a date in the list of a timestamp is a timestamp (at midnight), as Python writes it: a comparison keeps the date, but an IN list is of one type
   protected toConstant(value: AttributeValue): ConstantOperation {
-    return temporalConstant(value as Date | string);
+    return new DateTimeConstantOperation(parseDate(value as Date | string));
   }
 
   /** Filter to rows where this timestamp equals `value`. */

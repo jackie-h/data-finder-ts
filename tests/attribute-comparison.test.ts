@@ -1,4 +1,4 @@
-/** Comparing an attribute with another attribute or an expression, `ne` on every type, and a date difference between two columns. */
+/** Comparing a boolean column with another column, and a date column's difference from a datetime. */
 import { describe, it, expect } from 'vitest';
 import {
   BooleanAttribute, DateAttribute, DateTimeAttribute, DecimalAttribute, DoubleAttribute, IntegerAttribute, StringAttribute,
@@ -21,20 +21,13 @@ const kinds: Record<string, Kind> = {
 };
 
 describe('comparing an attribute with another attribute', () => {
-  // the six comparisons of two columns of each number, date and datetime type are specced (two_integer_columns_compared and the others)
-  for (const kind of ['string', 'boolean']) {
-    it(`${kind} equality with another attribute`, () => {
-      const { left, right } = kinds[kind];
-      expect(sql(left, left.eq(right))).toContain(` = "t0"."${right.column().name}"`);
-      expect(sql(left, left.ne(right))).toContain(` <> "t0"."${right.column().name}"`);
-    });
-  }
-
-  for (const [kind, { left, value }] of Object.entries(kinds)) {
-    it(`${kind}.ne(value) compares with a value`, () => {
-      expect(sql(left, left.ne(value))).toContain(' <> ');
-    });
-  }
+  // the six comparisons of two columns of each number, date, datetime and text type, and ne of a value of each type, are specced
+  // (two_integer_columns_compared, equal_between_two_columns_matches_two_missing_values, a_double_column_is_not_equal_to_a_value ...): a boolean column is not
+  it('boolean equality with another attribute', () => {
+    const { left, right } = kinds.boolean;
+    expect(sql(left, left.eq(right))).toContain(` = "t0"."${right.column().name}"`);
+    expect(sql(left, left.ne(right))).toContain(` <> "t0"."${right.column().name}"`);
+  });
 
 
 

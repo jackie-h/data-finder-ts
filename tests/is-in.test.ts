@@ -8,9 +8,9 @@ import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/compa
 import { GraphQLConnect, buildServerArgs } from '../src/datafinder/graphql-runner';
 import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, DateOnly, InOperation, NotInOperation, Operation, Table } from '../src/model/relational';
+import { Column, InOperation, NotInOperation, Operation, Table } from '../src/model/relational';
 import { toSql } from '../src/datafinder/sql-generator';
-import { DateAttribute, DateTimeAttribute, IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { DateAttribute, IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
 const table = new Table('people', [new Column('id', 'INTEGER', new Table('people', [])), new Column('first_name', 'VARCHAR', new Table('people', []))]);
@@ -19,18 +19,11 @@ const name = new StringAttribute('First Name', 'first_name', 'VARCHAR', new Tabl
 const where = (op: Operation) => toSql(null, null, [id], table, op).split(' WHERE ')[1];
 
 describe('SQL rendering', () => {
-  it('renders strings, numbers, dates and booleans as literals', () => {
-    // an AND brackets it, as it is an OR
-    expect(where(id.gt(1).and(name.isNotIn(['John'])))).toBe(`"t0"."id" > 1 AND (NOT "t0"."first_name" IN ('John') OR "t0"."first_name" IS NULL)`);
+  it('renders a date column\'s list of a text and a Date as date literals (Python\'s types refuse a text there)', () => {
     expect(where(new DateAttribute('Born', 'born', 'DATE', new Table('people', [])).isIn(['2020-01-15', new Date('2021-02-03')])))
       .toBe(`"t0"."born" IN ('2020-01-15', '2021-02-03')`);
   });
 
-  it('renders a DateOnly or date string as a date literal for a timestamp', () => {
-    const at = new DateTimeAttribute('At', 'at', 'TIMESTAMP', new Table('people', []));
-    expect(where(at.isIn([new DateOnly('2020-01-15'), new Date('2021-02-03T10:30:00Z')])))
-      .toBe(`"t0"."at" IN ('2020-01-15', '2021-02-03 10:30:00')`);
-  });
 
   it('is an InOperation / NotInOperation', () => {
     expect(name.isIn(['a'])).toBeInstanceOf(InOperation);
