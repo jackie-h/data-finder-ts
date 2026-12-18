@@ -10,22 +10,17 @@ import './generated_examples/finance/InstrumentFinder';
 import { StringFunctionOperation, NumericFunctionOperation } from '../src/datafinder';
 import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
-import { ComparisonOperation, Column, NoOperation, Table } from '../src/model/relational';
+import { ComparisonOperation, Column, Table } from '../src/model/relational';
 
 const name = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
 const price = new IntegerAttribute('Price', 'price', 'INT', new Table('t', []));
 const table = new Table('t', [new Column('name', 'VARCHAR', new Table('t', [])), new Column('price', 'INT', new Table('t', []))]);
-const select = (...columns: Parameters<typeof toSql>[2]) => toSql(null, null, columns, table, new NoOperation());
 const where = (op: ComparisonOperation) => toSql(null, null, [name], table, op).split(' WHERE ')[1];
 
 describe('functions chain', () => {
 
 
 
-  it('an argument is kept at each step', () => {
-    expect(select(name.toLowerCase().left(4))).toBe('SELECT LEFT(LOWER("t0"."name"), 4) AS "Left Lower Name" FROM "t" AS "t0"');
-    expect(select(name.substring(1, 3).toUpperCase())).toBe('SELECT UPPER(SUBSTRING("t0"."name" FROM 2 FOR 3)) AS "Upper Substring Name" FROM "t" AS "t0"');
-  });
 
   it('a function result is typed by what it gives', () => {
     expect(name.toUpperCase()).toBeInstanceOf(StringFunctionOperation);

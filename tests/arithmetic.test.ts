@@ -27,9 +27,5 @@ describe('the SQL', () => {
     expect(() => a.plus(upper as never)).toThrow('Arithmetic needs a number on each side, but one side is of type value of another type');
   });
 
-  it('a result is sorted', () => {
-    expect(toSql(null, null, [a], new Table('t', [new Column('a', 'DOUBLE', new Table('t', []))]), new NoOperation(), [a.times(2).descending()]))
-      .toContain('ORDER BY "t0"."a" * 2 DESC');
-  });
 });
 

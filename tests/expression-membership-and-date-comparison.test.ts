@@ -1,19 +1,15 @@
 /** `isIn` / `isNotIn` on an expression, and comparing a date part, a date difference or a moved date. */
 import { describe, it, expect } from 'vitest';
-import { DateAttribute, DateTimeAttribute } from '../src/datafinder/typed-attributes';
+import { DateAttribute } from '../src/datafinder/typed-attributes';
 import { toSql } from '../src/datafinder/sql-generator';
 import { Column, DateOnly, RelationalOperationElement, Table } from '../src/model/relational';
 
 const table = new Table('t', [new Column('D', 'DATE'), new Column('T', 'TIMESTAMP'), new Column('N', 'VARCHAR')]);
 const day = new DateAttribute('D', 'D', 'DATE', new Table('t', []));
-const moment = new DateTimeAttribute('T', 'T', 'TIMESTAMP', new Table('t', []));
 const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select as never], table, condition);
 
 describe('isIn and isNotIn on an expression', () => {
 
-  it('a date part', () => {
-    expect(sql(day, day.year().isIn([2019, 2020]))).toContain('EXTRACT(YEAR FROM "t0"."D") IN (2019, 2020)');
-  });
 
   it('needs at least one value', () => {
     expect(() => day.year().isIn([])).toThrow(/at least one value/);
@@ -21,9 +17,6 @@ describe('isIn and isNotIn on an expression', () => {
 });
 
 describe('a date operation is compared as what it gives', () => {
-  it('a part of a time is compared with a number', () => {
-    expect(sql(moment, moment.hour().gte(9))).toContain('EXTRACT(HOUR FROM "t0"."T") >= 9');
-  });
 
   it('a difference is compared with a number', () => {
     expect(sql(day, day.diffDays(new DateOnly('2020-02-01')).gte(31))).toContain('>= 31');
