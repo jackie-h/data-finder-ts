@@ -78,7 +78,7 @@ describe('embedded mapping — projection', () => {
 
   it('keeps the original column name in the alias, not the embedded column', () => {
     const sql = tf.findAll(null, AT, [tf.account().name()]).toSql();
-    expect(sql).toContain('t0.acct_name AS "');
+    expect(sql).toContain('"t0"."acct_name" AS "');
     expect(sql).toMatch(/AS "[^"]*Name"/);
   });
 });

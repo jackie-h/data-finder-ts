@@ -12,7 +12,7 @@ const sql = (select: RelationalOperationElement, condition: RelationalOperationE
 describe('isIn and isNotIn on an expression', () => {
 
   it('a date part', () => {
-    expect(sql(day, day.year().isIn([2019, 2020]))).toContain('EXTRACT(YEAR FROM t0.D) IN (2019, 2020)');
+    expect(sql(day, day.year().isIn([2019, 2020]))).toContain('EXTRACT(YEAR FROM "t0"."D") IN (2019, 2020)');
   });
 
   it('needs at least one value', () => {
@@ -22,7 +22,7 @@ describe('isIn and isNotIn on an expression', () => {
 
 describe('a date operation is compared as what it gives', () => {
   it('a part of a time is compared with a number', () => {
-    expect(sql(moment, moment.hour().gte(9))).toContain('EXTRACT(HOUR FROM t0.T) >= 9');
+    expect(sql(moment, moment.hour().gte(9))).toContain('EXTRACT(HOUR FROM "t0"."T") >= 9');
   });
 
   it('a difference is compared with a number', () => {
@@ -30,6 +30,6 @@ describe('a date operation is compared as what it gives', () => {
   });
 
   it('a moved date is compared with a date', () => {
-    expect(sql(day, day.addDays(1).gt(new DateOnly('2020-01-01')))).toContain("WHERE CAST(t0.D + INTERVAL '1' DAY AS DATE) > '2020-01-01'");
+    expect(sql(day, day.addDays(1).gt(new DateOnly('2020-01-01')))).toContain(`WHERE CAST("t0"."D" + INTERVAL '1 DAY' AS DATE) > '2020-01-01'`);
   });
 });

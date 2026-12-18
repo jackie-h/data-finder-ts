@@ -1,7 +1,7 @@
 /** PostgreSQL: the SQL the generator writes, which the other dialects adjust. */
-import { DatePart, ScalarFunction } from '../../model/relational';
+import { DatePart, ScalarFunction, SortDirection } from '../../model/relational';
 import type { SqlDialect } from '../dialect';
-import { SECONDS_PER, daysBetween, sortSuffix, doubleQuoted, keySql, pgvectorLiteral, quoted } from './shared';
+import { SECONDS_PER, daysBetween, doubleQuoted, keySql, pgvectorLiteral, quoted } from './shared';
 
 const PGVECTOR_FUNCTIONS: Partial<Record<ScalarFunction, string>> = {
   [ScalarFunction.COSINE_DISTANCE]: 'COSINE_DISTANCE', [ScalarFunction.L2_DISTANCE]: 'L2_DISTANCE', [ScalarFunction.INNER_PRODUCT]: 'INNER_PRODUCT',
@@ -12,24 +12,29 @@ export const POSTGRES: SqlDialect = {
   quoteIdentifier: doubleQuoted,
   stringLiteral: quoted,
   doubleType: 'DOUBLE PRECISION',
-  integerType: 'INTEGER',
+  integerType: 'INT',
   currentTimestamp: 'CURRENT_TIMESTAMP',
-  columnName: name => name,
+  identifier: doubleQuoted,
+  intervalLiteral: (amount, unit) => `INTERVAL '${amount} ${unit}'`,
+  substring: (element, start, length) => `SUBSTRING(${element} FROM ${start}${length === undefined ? '' : ` FOR ${length}`})`,
+  createView: (name, select) => [`DROP VIEW IF EXISTS ${name}`, `CREATE VIEW ${name} AS ${select}`],
+  columnName: doubleQuoted,
   extractPart: part => part,
   extractSecond: element => `EXTRACT(SECOND FROM ${element})`,
   // the microseconds of the seconds as well, in DuckDB and PostgreSQL: the part after the second is the remainder of them
-  extractMicrosecond: element => `EXTRACT(MICROSECOND FROM ${element}) % 1000000`,
+  extractMicrosecond: element => `CAST(EXTRACT(MICROSECOND FROM ${element}) AS DECIMAL) % 1000000`,
   percentile: (operator, fraction, values, fromLargest) => `${operator}(${fraction}) WITHIN GROUP (ORDER BY ${values}${fromLargest ? ' DESC' : ' ASC'})`,
   booleanArgument: comparison => comparison,
-  notIn: (element, values) => `${element} NOT IN ${values}`,
-  listSeparator: ',',
-  sortSuffix,
-  dateLiteral: quoted => `DATE ${quoted}`,
-  timestampLiteral: quoted => `TIMESTAMP ${quoted}`,
-  truncPart: part => part.toLowerCase(),
-  exists: select => `EXISTS (${select})`,
-  functionName: name => name,
-  mod: (left, right) => `MOD(${left}, ${right})`,
+  notIn: (element, values) => `NOT ${element} IN ${values}`,
+  listSeparator: ', ',
+  // a missing value is last when ascending and first when descending in PostgreSQL, so a sort that says so says nothing
+  sortSuffix: sort => (sort.direction === SortDirection.ASC ? ' ASC' + (sort.nullsFirst ? ' NULLS FIRST' : '') : ' DESC' + (sort.nullsFirst ? '' : ' NULLS LAST')),
+  dateLiteral: quoted => `CAST(${quoted} AS DATE)`,
+  timestampLiteral: quoted => `CAST(${quoted} AS TIMESTAMP)`,
+  truncPart: part => part.toUpperCase(),
+  exists: select => `EXISTS(${select})`,
+  functionName: name => ({ CEILING: 'CEIL' } as Record<string, string>)[name] ?? name,
+  mod: (left, right) => `CAST(${left.includes(' + ') ? `(${left})` : left} AS DECIMAL) % ${right}`,
   isoDayOfWeek: expression => `EXTRACT(ISODOW FROM ${expression})`,
   dateDiff(unit, from, to) {
     // the number of `unit` boundaries from `from` to `to` (a year is a change of year, a day a change of date, a week the start of a week, on a
@@ -44,14 +49,14 @@ export const POSTGRES: SqlDialect = {
     }
     if (unit === DatePart.DAY) return daysBetween(`CAST(${from} AS DATE)`, `CAST(${to} AS DATE)`);
     if (unit === DatePart.WEEK) {   // the Mondays between: the days from the Monday of one week to the Monday of the other, in weeks
-      const monday = (date: string) => `CAST(DATE_TRUNC('week', CAST(${date} AS DATE)) AS DATE)`;
+      const monday = (date: string) => `CAST(DATE_TRUNC('WEEK', CAST(${date} AS DATE)) AS DATE)`;
       return `CAST(${daysBetween(monday(from), monday(to))} / 7 AS BIGINT)`;
     }
     const seconds = SECONDS_PER[unit];
     if (seconds === undefined) {
       throw new Error(`A difference between dates is counted in years, months, weeks, days, hours, minutes or seconds, not ${unit}`);
     }
-    const part = unit.toLowerCase();
+    const part = unit.toUpperCase();
     return `CAST(EXTRACT(EPOCH FROM (DATE_TRUNC('${part}', CAST(${to} AS TIMESTAMP)) - DATE_TRUNC('${part}', CAST(${from} AS TIMESTAMP)))) / ${seconds} AS BIGINT)`;
   },
   regexMatches: (expression, pattern) => `${expression} ~ ${pattern}`,

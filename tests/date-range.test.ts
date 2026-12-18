@@ -59,7 +59,7 @@ describe('findForDateRange (business date + processing)', () => {
 
   it('generates a >= / <= range predicate', () => {
     const sql = cpf.findForDateRange('2023-01-15', '2023-01-16', AT, [cpf.quantity()]).toSql();
-    expect(sql).toContain("t0.DATE >= '2023-01-15' AND t0.DATE <= '2023-01-16'");
+    expect(sql).toContain(`"t0"."DATE" >= '2023-01-15' AND "t0"."DATE" <= '2023-01-16'`);
   });
 
   it('rejects missing arguments', () => {
@@ -78,13 +78,13 @@ describe('date-range milestoning SQL', () => {
       new Column('in_z', 'TIMESTAMP'), new Column('out_z', 'TIMESTAMP'), '9999-12-01', '9999-12-01',
     ));
     const sql = toSql(new Date('2023-01-10'), new Date('2023-06-01T00:00:00Z'), [id], table, new NoOperation(), [], [], undefined, new Date('2023-01-20'));
-    expect(sql).toContain("t0.from_z <= '2023-01-20' AND t0.thru_z > '2023-01-10'");
-    expect(sql).toContain("t0.in_z <= '2023-06-01 00:00:00' AND t0.out_z > '2023-06-01 00:00:00'");
+    expect(sql).toContain(`"t0"."from_z" <= '2023-01-20' AND "t0"."thru_z" > '2023-01-10'`);
+    expect(sql).toContain(`"t0"."in_z" <= '2023-06-01 00:00:00' AND "t0"."out_z" > '2023-06-01 00:00:00'`);
   });
 
   it('uses an inclusive range for single business date tables', () => {
     const table = new MilestonedTable('main.t', [], new SingleBusinessDateColumn(new Column('d', 'DATE')));
     const sql = toSql(new Date('2023-01-10'), null, [id], table, new NoOperation(), [], [], undefined, new Date('2023-01-20'));
-    expect(sql).toContain("t0.d >= '2023-01-10' AND t0.d <= '2023-01-20'");
+    expect(sql).toContain(`"t0"."d" >= '2023-01-10' AND "t0"."d" <= '2023-01-20'`);
   });
 });

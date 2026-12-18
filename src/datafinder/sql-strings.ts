@@ -130,16 +130,16 @@ export function arithmeticNeedsParentheses(parent: ArithmeticOperation, child: R
  * `INTERVAL '5' DAY` in the units ANSI has (YEAR, MONTH, DAY, HOUR, MINUTE, SECOND): a week is 7 days and a microsecond a millionth of a
  * second.
  */
-export function intervalString(n: number, unit: DatePart): string {
+export function intervalString(n: number, unit: DatePart, d: SqlDialect): string {
   if (unit === DatePart.WEEK) { n *= 7; unit = DatePart.DAY; }
   else if (unit === DatePart.MICROSECOND) {
     const sign = n < 0 ? '-' : '';
     const whole = Math.trunc(Math.abs(n) / 1_000_000);
-    return intervalLiteral(`${sign}${whole}.${String(Math.abs(n) % 1_000_000).padStart(6, '0')}`, 'SECOND');
+    return d.intervalLiteral(`${sign}${whole}.${String(Math.abs(n) % 1_000_000).padStart(6, '0')}`, 'SECOND');
   } else if (unit === DatePart.QUARTER || unit === DatePart.ISODOW || unit === DatePart.DOY) {
     throw new Error(`A length of time is not counted in ${unit}`);
   }
-  return intervalLiteral(String(n), unit);
+  return d.intervalLiteral(String(n), unit);
 }
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -167,10 +167,6 @@ function extract(part: string, sql: string): string {
 
 function dateTrunc(part: string, sql: string): string {
   return `DATE_TRUNC('${part}', ${sql})`;
-}
-
-function intervalLiteral(amount: string, unit: string): string {
-  return `INTERVAL '${amount}' ${unit}`;
 }
 
 /** `function(argument, ...)`. */
@@ -236,7 +232,7 @@ const operand = (node: unknown, d: SqlDialect): string => toSqlString(node, d, t
 const side = (node: unknown, d: SqlDialect): string => (node instanceof ComparisonOperation ? '(' + toSqlString(node, d) + ')' : operand(node, d));
 
 handle(NoOperation, () => '');
-handle(TableAliasColumn, (node, d) => node.tableAlias.name + '.' + d.columnName(node.column.name));
+handle(TableAliasColumn, (node, d) => d.identifier(node.tableAlias.name) + '.' + d.columnName(node.column.name));
 
 handle(StringConstantOperation, (node, d) => d.stringLiteral(node.value));
 handle(DateConstantOperation, (node, d, asOperand) => (asOperand ? sqlFormatDate(node.value) : d.dateLiteral(sqlFormatDate(node.value))));
@@ -248,7 +244,7 @@ handle(BooleanConstantOperation, node => node.value ? 'TRUE' : 'FALSE');
 // a decimal is the DECIMAL it is, from its digits as text; a number is written as it is
 handle(DecimalConstantOperation, node => node.decimal === undefined
   ? String(node.value) : cast(`'${node.decimal.text}'`, `DECIMAL(${node.decimal.precision}, ${node.decimal.scale})`));
-handle(IntervalConstantOperation, node => intervalLiteral(String(node.value.totalSeconds()), 'SECOND'));
+handle(IntervalConstantOperation, (node, d) => d.intervalLiteral(String(node.value.totalSeconds()), 'SECOND'));
 handle(CurrentDateOperation, () => 'CURRENT_DATE');
 handle(CurrentTimestampOperation, (_node, d) => d.currentTimestamp);
 
@@ -391,6 +387,10 @@ handle(ScalarFunctionOperation, (node, d) => {
     if (!(vector instanceof VectorValue)) throw new Error(`${node.func} compares a vector column with a vector`);
     return d.vectorDistance(node.func, element, vector);
   }
+  if (node.func === ScalarFunction.SUBSTRING && node.secondArg === undefined && node.extraArgs.length >= 1) {
+    const [start, length] = node.extraArgs.map(arg => extraArgSql(arg, d));
+    return d.substring(element, start, length);
+  }
   const args = [element];
   if (node.secondArg !== undefined) args.push(String(node.secondArg));
   args.push(...node.extraArgs.map(arg => extraArgSql(arg, d)));
@@ -408,12 +408,12 @@ handle(DateExtractOperation, (node, d) => {
 handle(RecentDayOfWeekOperation, (node, d) => {
   const date = cast(toSqlString(node.element, d), 'DATE');
   // the days back to that day of the week: 0 to 6 on or before the date, 1 to 7 before it
-  const back = `((${d.isoDayOfWeek(date)} - ${node.day} + ${node.inclusive ? 7 : 6}) % 7${node.inclusive ? '' : ' + 1'})`;
+  const back = `(${d.mod(`${d.isoDayOfWeek(date)} - ${node.day} + ${node.inclusive ? 7 : 6}`, '7')}${node.inclusive ? '' : ' + 1'})`;
   return `(${date} - ${cast(back, d.integerType)})`;
 });
 handle(DateTruncOperation, (node, d) => cast(dateTrunc(d.truncPart(node.part), toSqlString(node.element, d)), 'DATE'));
 handle(DateArithmeticOperation, (node, d) => {
-  const moved = `${toSqlString(node.element, d)} ${node.isAdd ? '+' : '-'} ${intervalString(node.n, node.unit)}`;
+  const moved = `${toSqlString(node.element, d)} ${node.isAdd ? '+' : '-'} ${intervalString(node.n, node.unit, d)}`;
   // a date moved by days, months or years is a date: DuckDB and Postgres make it a timestamp at midnight
   return columnType(node.element).toUpperCase() === 'DATE' ? cast(moved, 'DATE') : moved;
 });
@@ -443,9 +443,9 @@ handle(Alias, (node, d) => toSqlString(node.element, d) + ' AS ' + d.quoteIdenti
 
 // --- a query ------------------------------------------------------------------------------------------------------------------------
 
-handle(Table, node => node.qualifiedName);
+handle(Table, (node, d) => node.qualifiedName.split('.').map(part => d.identifier(part)).join('.'));
 /** `<relation> AS t1`: what follows FROM or JOIN, or an EXISTS reads. */
-handle(TableAlias, (node, d) => toSqlString(node.relation, d) + ' AS ' + node.name);
+handle(TableAlias, (node, d) => toSqlString(node.relation, d) + ' AS ' + d.identifier(node.name));
 /** A query in brackets: a derived table, or a scalar subquery when it is a value of one column. */
 handle(QuerySpecification, (node, d) => '(' + queryToString(node, d) + ')');
 handle(UnionOperation, (node, d) => {
