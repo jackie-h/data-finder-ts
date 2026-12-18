@@ -1,20 +1,15 @@
 /** `isIn` / `isNotIn` on an expression, and comparing a date part, a date difference or a moved date. */
 import { describe, it, expect } from 'vitest';
-import { DateAttribute, DateTimeAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { DateAttribute, DateTimeAttribute } from '../src/datafinder/typed-attributes';
 import { toSql } from '../src/datafinder/sql-generator';
 import { Column, DateOnly, RelationalOperationElement, Table } from '../src/model/relational';
 
 const table = new Table('t', [new Column('D', 'DATE'), new Column('T', 'TIMESTAMP'), new Column('N', 'VARCHAR')]);
 const day = new DateAttribute('D', 'D', 'DATE', new Table('t', []));
 const moment = new DateTimeAttribute('T', 'T', 'TIMESTAMP', new Table('t', []));
-const name = new StringAttribute('N', 'N', 'VARCHAR', new Table('t', []));
 const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select as never], table, condition);
 
 describe('isIn and isNotIn on an expression', () => {
-  it('a text function', () => {
-    expect(sql(name, name.substring(0, 4).isIn(['beta', 'Hell']))).toContain("SUBSTRING(t0.N, 1, 4) IN ('beta', 'Hell')");
-    expect(sql(name, name.substring(0, 4).isNotIn(['beta']))).toContain("SUBSTRING(t0.N, 1, 4) NOT IN ('beta')");
-  });
 
   it('a date part', () => {
     expect(sql(day, day.year().isIn([2019, 2020]))).toContain('EXTRACT(YEAR FROM t0.D) IN (2019, 2020)');

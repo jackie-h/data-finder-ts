@@ -1,7 +1,7 @@
-/** Joining text. The joins of columns and text, of functions, a sort and a filter on them are specced in companies_string_scalar; what is left is here. */
+/** Joining text. The SQL of a join, a flat chain and a quote in a part is specced (concat_*, a_concatenation_*); what is left is the model API and what is refused. */
 import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
-import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { StringAttribute } from '../src/datafinder/typed-attributes';
 import { ConcatOperation, Column, NoOperation, Table, concat } from '../src/model/relational';
 
 const a = new StringAttribute('A', 'a', 'VARCHAR', new Table('t', []));
@@ -10,28 +10,13 @@ const table = new Table('t', [new Column('a', 'VARCHAR', new Table('t', [])), ne
 const select = (...columns: Parameters<typeof toSql>[2]) => toSql(null, null, columns, table, new NoOperation());
 
 describe('the SQL', () => {
-  it('a string on either side, and a chain is flat', () => {
-    expect(select(a.concat(' ', b), concat('>', a), a.concat('!'))).toBe(
-      `SELECT t0.a || ' ' || t0.b AS "Expression",'>' || t0.a AS "Expression",t0.a || '!' AS "Expression" FROM t AS t0`);
-  });
 
-  it('concatenations join into one', () => {
-    expect(select(a.concat('-').concat(b.concat('-')))).toBe(`SELECT t0.a || '-' || t0.b || '-' AS "Expression" FROM t AS t0`);
-    expect(select(concat(a.concat('-'), b.concat('-')))).toBe(`SELECT t0.a || '-' || t0.b || '-' AS "Expression" FROM t AS t0`);
-  });
 
-  it('escapes a quote in a string part', () => {
-    expect(select(a.concat("it's"))).toBe(`SELECT t0.a || 'it''s' AS "Expression" FROM t AS t0`);
-  });
 
   it('a number is not text', () => {
     expect(() => concat(1 as never)).toThrow(TypeError);
   });
 
-  it('a column of numbers still adds', () => {
-    const n = new IntegerAttribute('N', 'n', 'INT', new Table('t', []));
-    expect(select(n.plus(1))).toBe('SELECT t0.n + 1 AS "Expression" FROM t AS t0');
-  });
 
   it('is a ConcatOperation that can be named', () => {
     const joined = a.concat('/', b);
