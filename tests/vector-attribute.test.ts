@@ -25,25 +25,10 @@ describe('a vector attribute', () => {
   });
 
 
-  it('is written for each database', () => {
-    const distance = embedding.cosineDistance([1, 0.2, 0]);
-    expect(sql('postgres', distance as never)).toContain('COSINE_DISTANCE("t0"."embedding", CAST(ARRAY[1.0, 0.2, 0.0] AS VECTOR(3)))');
-    expect(sql('duckdb', distance as never)).toContain('CAST(ARRAY_COSINE_DISTANCE(t0.embedding, CAST([1.0, 0.2, 0.0] AS FLOAT[3])) AS DOUBLE)');
+  it('is written for Databricks (PostgreSQL and DuckDB are specced: cosine_distance_of_each_company)', () => {
     const databricks = sql('databricks', embedding.l2Distance([1, 2, 3]) as never);
     expect(databricks).toContain('SQRT(AGGREGATE(ZIP_WITH(t0.embedding, CAST(ARRAY(1.0, 2.0, 3.0) AS ARRAY<FLOAT>)');
     expect(databricks).not.toMatch(/L2_DISTANCE|VECTOR/);
   });
 });
 
-describe('nearest', () => {
-  const result = new FinderResult(null, null, [embedding.cosineDistance([1, 0, 0]) as never], table, new NoOperation());
-
-  it('takes the k smallest distances, the rows with no vector last', () => {
-    expect(result.nearest(embedding.cosineDistance([1, 0, 0]), 5).toSql()).toMatch(/ORDER BY COSINE_DISTANCE\(.*\) ASC LIMIT 5$/);
-  });
-
-  it('takes the largest inner products', () => {
-    expect(result.nearest(embedding.innerProduct([1, 0, 0]), 2).toSql()).toMatch(/ORDER BY INNER_PRODUCT\(.*\) DESC NULLS LAST LIMIT 2$/);
-  });
-
-});

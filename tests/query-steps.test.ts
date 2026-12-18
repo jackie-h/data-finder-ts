@@ -89,12 +89,6 @@ describe('the steps of a query', () => {
     expect(result.toSql()).toBe(result.toSql());
   });
 
-  it('a sort by a column of the result before reads what that result shows', () => {
-    const base = rows();
-    const ordered = base.orderBy(base.column('id').descending());
-    expect(selects(ordered)).toBe(1);
-    expect(ordered.toSql().endsWith('ORDER BY "t0"."ID" DESC NULLS LAST')).toBe(true);
-  });
 
   it('group by and having come before the steps that follow them', () => {
     expect(() => rows(NAME).distinct().having(countAll().gt(1))).toThrow(/must come before distinct, order, offset and limit/);

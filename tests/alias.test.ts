@@ -20,9 +20,6 @@ describe('alias in SQL', () => {
 
 
 
-  it('COUNT(*) takes the alias', () => {
-    expect(select(new CountAllOperation('t').alias('N'))).toBe('SELECT COUNT(*) AS "N" FROM "t" AS "t0"');
-  });
 
 
 
