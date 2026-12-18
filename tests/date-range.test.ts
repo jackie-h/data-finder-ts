@@ -3,7 +3,6 @@ import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
 import { ContractualPositionFinder } from './generated_examples/finance/ContractualPositionFinder';
 
-const AT = '2023-12-01 12:00:00';
 
 let conn: DuckDBConnection;
 let instance: DuckDBInstance;
@@ -26,25 +25,8 @@ afterAll(() => {
   instance.closeSync();
 });
 
+// the range of a date, both endpoints and a range before the data are specced (range_jan15_jan16, range_jan15_only, range_before_data)
 describe('findForDateRange (business date + processing)', () => {
-  it('returns every position in the range', async () => {
-    const rows = await cpf
-      .findForDateRange('2023-01-15', '2023-01-16', AT, [cpf.quantity()])
-      .orderBy(cpf.quantity().ascending())
-      .toRows();
-    expect(rows).toEqual([[100], [200]]);
-  });
-
-  it('includes both range endpoints', async () => {
-    const rows = await cpf.findForDateRange('2023-01-15', '2023-01-15', AT, [cpf.quantity()]).toRows();
-    expect(rows).toEqual([[100]]);
-  });
-
-  it('returns nothing when the range precedes the data', async () => {
-    const rows = await cpf.findForDateRange('2023-01-01', '2023-01-14', AT, [cpf.quantity()]).toRows();
-    expect(rows).toEqual([]);
-  });
-
   it('applies the processing time as a point-in-time filter', async () => {
     const rows = await cpf
       .findForDateRange('2023-01-15', '2023-01-16', '2023-01-12 12:00:00', [cpf.quantity()])
