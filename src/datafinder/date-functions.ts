@@ -35,6 +35,10 @@ function diffOther(other: Date | Comparand): Date | RelationalOperationElement {
  * `functionLabel()`.
  */
 export abstract class CalendarFunctions {
+  /** Whether this holds a time, so that text compared with what is moved from it is read as a datetime and not as a date. */
+  /** @internal */
+  holdsTime(): boolean { return false; }
+
   /** @internal The expression the function applies to. */
   abstract functionInput(): RelationalOperationElement;
   /** @internal What a function of this is labelled after. */
@@ -73,21 +77,21 @@ export abstract class CalendarFunctions {
   previousDayOfWeek(day: DayOfWeek): RecentDayOfWeekOperation { return new RecentDayOfWeekOperation(this.functionInput(), day, false, 'Previous Day Of Week ' + this.functionLabel()); }
 
   /** Add `n` days. */
-  addDays(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.DAY, true, 'Add Days ' + this.functionLabel()); }
+  addDays(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.DAY, true, 'Add Days ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` weeks. */
-  addWeeks(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.WEEK, true, 'Add Weeks ' + this.functionLabel()); }
+  addWeeks(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.WEEK, true, 'Add Weeks ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` months. */
-  addMonths(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MONTH, true, 'Add Months ' + this.functionLabel()); }
+  addMonths(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MONTH, true, 'Add Months ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` years. */
-  addYears(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.YEAR, true, 'Add Years ' + this.functionLabel()); }
+  addYears(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.YEAR, true, 'Add Years ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` days. */
-  subtractDays(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.DAY, false, 'Subtract Days ' + this.functionLabel()); }
+  subtractDays(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.DAY, false, 'Subtract Days ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` weeks. */
-  subtractWeeks(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.WEEK, false, 'Subtract Weeks ' + this.functionLabel()); }
+  subtractWeeks(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.WEEK, false, 'Subtract Weeks ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` months. */
-  subtractMonths(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MONTH, false, 'Subtract Months ' + this.functionLabel()); }
+  subtractMonths(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MONTH, false, 'Subtract Months ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` years. */
-  subtractYears(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.YEAR, false, 'Subtract Years ' + this.functionLabel()); }
+  subtractYears(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.YEAR, false, 'Subtract Years ' + this.functionLabel(), this.holdsTime()); }
 
   /** Number of whole days between this and `other`. */
   diffDays(other: Date | Comparand): DateDiffOperation { return new DateDiffOperation(this.functionInput(), diffOther(other), DatePart.DAY, 'Diff Days ' + this.functionLabel()); }
@@ -107,6 +111,9 @@ export abstract class DateFunctions extends CalendarFunctions {}
 
 /** Functions of a timestamp: those of a date, with hour, minute, second and microsecond granularity. */
 export abstract class DateTimeFunctions extends CalendarFunctions {
+  /** @internal */
+  holdsTime(): boolean { return true; }
+
   /** Extract the hour (0–23). */
   hour(): DateExtractOperation { return new DateExtractOperation(this.functionInput(), DatePart.HOUR, 'Hour ' + this.functionLabel()); }
   /** Extract the minute (0–59). */
@@ -121,21 +128,21 @@ export abstract class DateTimeFunctions extends CalendarFunctions {
   microsecond(): DateExtractOperation { return new DateExtractOperation(this.functionInput(), DatePart.MICROSECOND, 'Microsecond ' + this.functionLabel()); }
 
   /** Add `n` hours to this timestamp. */
-  addHours(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.HOUR, true, 'Add Hours ' + this.functionLabel()); }
+  addHours(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.HOUR, true, 'Add Hours ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` minutes to this timestamp. */
-  addMinutes(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MINUTE, true, 'Add Minutes ' + this.functionLabel()); }
+  addMinutes(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MINUTE, true, 'Add Minutes ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` seconds to this timestamp. */
-  addSeconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.SECOND, true, 'Add Seconds ' + this.functionLabel()); }
+  addSeconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.SECOND, true, 'Add Seconds ' + this.functionLabel(), this.holdsTime()); }
   /** Add `n` microseconds to this timestamp. */
-  addMicroseconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MICROSECOND, true, 'Add Microseconds ' + this.functionLabel()); }
+  addMicroseconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MICROSECOND, true, 'Add Microseconds ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` hours from this timestamp. */
-  subtractHours(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.HOUR, false, 'Subtract Hours ' + this.functionLabel()); }
+  subtractHours(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.HOUR, false, 'Subtract Hours ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` minutes from this timestamp. */
-  subtractMinutes(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MINUTE, false, 'Subtract Minutes ' + this.functionLabel()); }
+  subtractMinutes(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MINUTE, false, 'Subtract Minutes ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` seconds from this timestamp. */
-  subtractSeconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.SECOND, false, 'Subtract Seconds ' + this.functionLabel()); }
+  subtractSeconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.SECOND, false, 'Subtract Seconds ' + this.functionLabel(), this.holdsTime()); }
   /** Subtract `n` microseconds from this timestamp. */
-  subtractMicroseconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MICROSECOND, false, 'Subtract Microseconds ' + this.functionLabel()); }
+  subtractMicroseconds(n: number): DateArithmeticOperation { return new DateArithmeticOperation(this.functionInput(), n, DatePart.MICROSECOND, false, 'Subtract Microseconds ' + this.functionLabel(), this.holdsTime()); }
 
   /**
    * The time between `other` and this timestamp, `this - other`, as an interval: `f.validTo().minus(f.validFrom())`. It is compared with

@@ -432,7 +432,7 @@ export class QueryPlanner {
       if (col instanceof DateExtractOperation) {
         aliasedOp = new DateExtractOperation(new TableAliasColumn(colNested.column, ta), col.part);
       } else if (col instanceof DateArithmeticOperation) {
-        aliasedOp = new DateArithmeticOperation(new TableAliasColumn(colNested.column, ta), col.n, col.unit, col.isAdd);
+        aliasedOp = new DateArithmeticOperation(new TableAliasColumn(colNested.column, ta), col.n, col.unit, col.isAdd, undefined, col.holdsTime);
       } else {
         throw new Error('unreachable');
       }

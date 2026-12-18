@@ -91,6 +91,7 @@ interface SpecJson {
   sql_not_contains?: Record<string, string>;
   skip?: Record<string, string>;
   approximate?: boolean;
+  order_by?: string[];
 }
 
 /** The expectation of the spec `<suite>/<group>/<name>`, from its files, and `extra` (what the port adds, such as a `skip` for a feature it lacks). */
@@ -124,6 +125,7 @@ export function specExpectation(suite: string, group: string, name: string, extr
   if (spec.sql_not_contains?.duckdb !== undefined) expected.unexpectedSql = spec.sql_not_contains.duckdb;
   if (spec.skip?.graphql !== undefined) expected.skipGraphql = spec.skip.graphql;
   if (spec.skip?.spark !== undefined) expected.skipSpark = spec.skip.spark;
+  if (spec.order_by !== undefined) expected.orderBy = spec.order_by;
   if (spec.approximate === true) expected.approximate = true;
   return { ...expected, ...extra };
 }
