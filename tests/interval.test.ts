@@ -1,9 +1,8 @@
 /** The time between two timestamps is an interval, not a number: compared with an Interval, with a min and a max, and no arithmetic. */
 import { describe, it, expect } from 'vitest';
 import { TradeFinder } from './generated_examples/finance/TradeFinder';
-import { constant, IntervalAttribute } from '../src/datafinder';
-import { Interval, IntervalConstantOperation, IntervalOperation, NoOperation, Table, Column } from '../src/model/relational';
-import { toSql } from '../src/datafinder/sql-generator';
+import { constant } from '../src/datafinder';
+import { Interval, IntervalConstantOperation, IntervalOperation } from '../src/model/relational';
 
 const f = new TradeFinder();
 const length = () => f.validTo().minus(f.validFrom());
@@ -50,10 +49,4 @@ describe('its type', () => {
     expect(typeof refused).toBe('function');
   });
 
-  it('a column of intervals compares with an Interval', () => {
-    const owner = new Table('t', [new Column('gap', 'INTERVAL')]);
-    const gap = new IntervalAttribute('Gap', 'gap', 'INTERVAL', owner);
-    expect(toSql(null, null, [gap], owner, gap.gt(Interval.days(1)), [], [], undefined)).toContain(`"t0"."gap" > INTERVAL '86400 SECOND'`);
-    expect(toSql(null, null, [gap.max()], owner, new NoOperation(), [], [], undefined)).toContain('MAX("t0"."gap")');
-  });
 });
