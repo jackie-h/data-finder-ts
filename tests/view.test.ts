@@ -169,18 +169,15 @@ describe('view joins', () => {
 });
 
 describe('toView', () => {
+  // the columns of a view (the display names in snake_case, the validity columns, a group by) and a filter on it are specced (trade_view:
+  // each_trade_sees_the_account_applicable_when_it_was_recorded, grouped_view_groups_by_the_validity_columns_too, filter_on_a_root_column)
   const OWNER_TRADES = new Table('vt.trades', []);
   const symbol = () => new StringAttribute('Symbol', 'sym', 'VARCHAR', OWNER_TRADES);
-  const price = () => new DoubleAttribute('Price', 'price', 'DOUBLE', OWNER_TRADES);
   const accountName = (child: Table = processing('vt.account')) => {
     const join = JoinOperation.onKeys('Account', child, new Column('account_id', 'INT', OWNER_TRADES), new Column('id', 'INT', child), JoinKind.LEFT);
     return new StringAttribute('Account Name', 'name', 'VARCHAR', child, new JoinTreeNodeOperation(join));
   };
   const query = (columns: any[], op: any = new NoOperation(), table: Table = processing('vt.trades')) => new FinderResult(null, null, columns, table, op);
-
-  it('names the columns after their display names in snake_case', () => {
-    expect(query([symbol(), accountName()]).toView('v', 'reporting').columnNames()).toEqual(['symbol', 'account_name', 'in_z', 'out_z']);
-  });
 
   it('renders DDL and wraps itself in a result', () => {
     const view = query([symbol()]).toView('v', 'reporting');
@@ -190,13 +187,6 @@ describe('toView', () => {
     expect(view.result()).toBeInstanceOf(ViewResult);
   });
 
-
-
-  it('aggregates and group by are carried across, and group by the validity columns too', () => {
-    const name = accountName(); // one attribute, as a finder hands out: its join is shared by the select list and the group by
-    const view = query([name, price().sum()]).groupBy(name).toView('v', 'reporting');
-    expect(view.columnNames()).toEqual(['account_name', 'sum_price', 'in_z', 'out_z']);
-  });
 
 
   it.each([
@@ -358,15 +348,6 @@ describe('a view created in DuckDB', () => {
     await conn.run(`INSERT INTO vt.account VALUES (1, 'Acme Newest', 11, '2024-01-01', '${OPEN}')`);
     expect(await rows(query)).toEqual(before);
   });
-
-
-  it('a filter', async () => {
-    const m = model();
-    const view = new View('goog', 'reporting', m.trades, [m.accountName.alias('account_name')], m.symbol.eq('GOOG'));
-    await conn.run(viewSqlToString(view, 'duckdb'));
-    expect(await rows('SELECT account_name FROM reporting.goog')).toEqual([['Acme Old']]);
-  });
-
 
 
   it('rendering is not affected by selects run on the same joins in between', () => {
