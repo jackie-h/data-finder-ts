@@ -40,33 +40,8 @@ describe('comparing an attribute with another attribute', () => {
 
 });
 
-// the SQL the generator writes is Postgres SQL: a difference is EXTRACT, DATE_TRUNC and CAST, and not DuckDB's DATE_DIFF
-const DATE_DIFFS = {
-  diffDays: 'EXTRACT(DAY FROM (CAST(CAST(t0.B AS DATE) AS TIMESTAMP) - CAST(CAST(t0.A AS DATE) AS TIMESTAMP)))',
-  diffMonths: '((EXTRACT(YEAR FROM CAST(t0.B AS DATE)) - EXTRACT(YEAR FROM CAST(t0.A AS DATE))) * 12 + '
-    + 'EXTRACT(MONTH FROM CAST(t0.B AS DATE)) - EXTRACT(MONTH FROM CAST(t0.A AS DATE)))',
-  diffYears: '(EXTRACT(YEAR FROM CAST(t0.B AS DATE)) - EXTRACT(YEAR FROM CAST(t0.A AS DATE)))',
-} as const;
-
+// the difference of two date or datetime columns, as days, months, years, hours, minutes and seconds, is specced (the_difference_between_two_date_columns, diff_months ...)
 describe('a date difference with a column', () => {
-  for (const method of Object.keys(DATE_DIFFS) as (keyof typeof DATE_DIFFS)[]) {
-    it(`${method} between two dates`, () => {
-      const { left: start, right: end } = kinds.date;
-      const query = toSql(null, null, [start[method](end)], table(), new NoOperation(), [], [], undefined, null, false, undefined, undefined, 'duckdb');
-      expect(query).toContain(DATE_DIFFS[method]);
-      expect(query).not.toContain('DATE_DIFF');   // DuckDB's own function
-    });
-  }
-
-  for (const [method, unit] of [['diffHours', 'hour'], ['diffMinutes', 'minute'], ['diffSeconds', 'second']] as const) {
-    it(`${method} between two timestamps`, () => {
-      const { left: start, right: end } = kinds.datetime;
-      expect(toSql(null, null, [start[method](end)], table(), new NoOperation(), [], [], undefined, null, false, undefined, undefined, 'duckdb'))
-        .toContain(`CAST(EXTRACT(EPOCH FROM (DATE_TRUNC('${unit.toUpperCase()}', CAST(t0.V AS TIMESTAMP)) - `
-          + `DATE_TRUNC('${unit.toUpperCase()}', CAST(t0.U AS TIMESTAMP)))) / ${{ hour: 3600, minute: 60, second: 1 }[unit]} AS BIGINT)`);
-    });
-  }
-
   it('a date difference with a value has the value as a date', () => {
     const { left: start } = kinds.date;
     expect(toSql(null, null, [start.diffDays(new Date('2024-06-15T00:00:00Z'))], table(), new NoOperation(), [], [], undefined, null, false, undefined, undefined, 'duckdb'))

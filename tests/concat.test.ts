@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
 import { StringAttribute } from '../src/datafinder/typed-attributes';
-import { ConcatOperation, Column, NoOperation, Table, concat } from '../src/model/relational';
+import { ConcatOperation, Column, NoOperation, Table } from '../src/model/relational';
 
 const a = new StringAttribute('A', 'a', 'VARCHAR', new Table('t', []));
 const b = new StringAttribute('B', 'b', 'VARCHAR', new Table('t', []));
@@ -13,9 +13,7 @@ describe('the SQL', () => {
 
 
 
-  it('a number is not text', () => {
-    expect(() => concat(1 as never)).toThrow(TypeError);
-  });
+  // a number joined to text is refused (text_joined_with_a_number, a_function_of_text_joined_with_a_number)
 
 
   it('is a ConcatOperation that can be named', () => {
