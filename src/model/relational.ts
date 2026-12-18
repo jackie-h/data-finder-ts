@@ -1303,6 +1303,14 @@ export function checkListKinds(mine: unknown, values: readonly unknown[]): void 
   }
 }
 
+/**
+ * Names as Python writes a list of text (`['a', 'b']`), for the messages that hold Python's own: a spec compares an error's message to the
+ * character, whatever the language it is raised in.
+ */
+export function pyList(names: Iterable<string>): string {
+  return `[${[...names].map(name => `'${name}'`).join(', ')}]`;
+}
+
 /** Names for a message: `"a", "b"`. */
 export function quoted(names: Iterable<string>): string {
   return [...names].map(name => `"${name}"`).join(', ');

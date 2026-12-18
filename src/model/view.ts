@@ -1,6 +1,6 @@
 import { MilestonedTable } from './milestoning';
 import {
-  Alias, Column, NoOperation, QuerySpecification, type RelationalOperationElement, Table, containsAggregate, containsAggregateOrWindow,
+  Alias, Column, NoOperation, QuerySpecification, type RelationalOperationElement, Table, containsAggregate, containsAggregateOrWindow, pyList,
 } from './relational';
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -76,6 +76,6 @@ export class View extends QuerySpecification {
     }
     const names = this.columnNames().map(n => n.toLowerCase());
     const duplicates = [...new Set(names.filter(n => names.filter(m => m === n).length > 1))].sort();
-    if (duplicates.length > 0) throw new ViewDefinitionError(`Projected columns resolve to the same name: ${JSON.stringify(duplicates)}`);
+    if (duplicates.length > 0) throw new ViewDefinitionError(`Projected columns resolve to the same name: ${pyList(duplicates)}`);
   }
 }

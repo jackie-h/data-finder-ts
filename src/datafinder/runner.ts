@@ -42,6 +42,7 @@ import {
   ColumnWithJoin,
   DateOnly,
   DATE_ONLY_PATTERN,
+  pyList,
 } from '../model/relational';
 
 export type Row = unknown[];
@@ -141,14 +142,15 @@ function rowOf(columns: ReadonlyMap<string, unknown>): ResultRow {
  */
 export function exists(other: FinderResult, condition: (row: ResultRow) => Operation | ReadsAsCondition): RelationExistsOperation {
   if (typeof condition !== 'function') {
-    throw new TypeError('The condition of an exists is a function of a row of the other result: exists(other, o => o.key.eq(r.key))');
+    throw new TypeError('The condition of an exists is a function of a row of the other result, which gives a comparison with a column of the row being filtered');
   }
   const { alias } = other.relation();
   // a name of its own each time, so that a result tested against itself reads as two relations
   const inner = new TableAlias(alias.relation, `relation${relationNumber()}`);
   const test = conditionOf(condition(rowOf(attributes(inner))));
   if (!(test instanceof Operation)) {
-    throw new TypeError(`The condition of an exists gives a comparison, such as o.key.eq(r.key), not ${test === null ? 'null' : typeof test}`);
+    // Python's message, as the spec holds it to the character (its `==`, `&` and `|` are Python's: here `eq`, `and` and `or`)
+    throw new TypeError('The condition of an exists gives a comparison, such as o.key == r.key (combine comparisons with & and |, each in brackets)');
   }
   return new RelationExistsOperation(inner, test);
 }
@@ -205,9 +207,9 @@ export class GroupedRows {
    *
    *     rows.groupBy(r => r.dept).aggregate({ headcount: r => r.id.count(), avgSalary: r => r.salary.average() })
    */
-  aggregate(columns: Record<string, (row: ResultRow) => RelationalOperationElement | Attribute>): FinderResult {
+  aggregate(columns: Record<string, (row: ResultRow) => RelationalOperationElement | Attribute> = {}): FinderResult {
     const entries = Object.entries(columns);
-    if (entries.length === 0) throw new Error('aggregate needs at least one column: aggregate({ total: r => r.price.sum() })');
+    if (entries.length === 0) throw new Error('An aggregate needs at least one column, each an aggregate of the rows of a group (sum, count, average, min, max, ...)');
     for (const [name, fn] of entries) {
       if (typeof fn !== 'function') throw new TypeError(`The column '${name}' is a function of a row: aggregate({ ${name}: r => r.price.sum() })`);
     }
@@ -502,17 +504,17 @@ export class FinderResult {
    */
   join(other: FinderResult, condition: (left: ResultRow, right: ResultRow) => Operation | ReadsAsCondition, how: 'inner' | 'left' | 'right' | 'full'): FinderResult {
     const kinds = Object.values(JoinKind) as string[];
-    if (!kinds.includes(how)) throw new Error(`A join is one of ${JSON.stringify(kinds)}, not '${how}'`);
+    if (!kinds.includes(how)) throw new Error(`A join is one of ${pyList(kinds)}, not '${how}'`);
     if (typeof condition !== 'function') throw new TypeError('A join condition is a function of a row of each: join(other, (a, b) => a.key.eq(b.key), \'inner\')');
     const { alias: leftAlias, attributes: left } = this.relation();
     const { alias: rightAlias, attributes: right } = other.relation();
     const repeated = [...left.keys()].filter(n => right.has(n)).sort();
     if (repeated.length > 0) {
-      throw new Error(`A join needs the columns of its two sides named differently, but ${JSON.stringify(repeated)} are on both: name them with alias(), or extend() then select()`);
+      throw new Error(`A join needs the columns of its two sides named differently, but ${pyList(repeated)} are on both: name them with alias(), or extend() then select()`);
     }
     const test = conditionOf(condition(rowOf(left), rowOf(right)));
     if (!(test instanceof Operation)) {
-      throw new TypeError(`A join condition gives a comparison, such as a.key.eq(b.key), not ${test === null ? 'null' : typeof test}`);
+      throw new TypeError('A join condition gives a comparison, such as a.key == b.key (combine comparisons with & and |, each in brackets)');
     }
     const columns = [...left, ...right].map(([name, attribute]) => attribute.alias(name));
     const joined = new QuerySpecification(columns, new NoOperation(), [], leftAlias, new Map(), false, undefined, new Map(),

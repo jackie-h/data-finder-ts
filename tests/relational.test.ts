@@ -1,22 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { IntegerAttribute } from '../src/datafinder/typed-attributes';
-import { Column, ExistsOperation, JoinOperation, JoinKind, JoinTreeNodeOperation, NoOperation, NotExistsOperation, Table, TableAlias, QuerySpecification, Decimal, Interval, ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, IsNullOperation, MilestoningScheme, Schema, UnionOperation, queryOf, schemaOf, tablesReadBy } from '../src/model/relational';
+import { Column, JoinOperation, JoinKind, NoOperation, Table, TableAlias, QuerySpecification, Decimal, Interval, ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, IsNullOperation, MilestoningScheme, Schema, UnionOperation, queryOf, schemaOf, tablesReadBy } from '../src/model/relational';
 import { _QUERY_FIRM_X_PEOPLE, _QUERY_POSITION_VIEW, _QUERY_RATE_QUERY, _QUERY_UNIT_QUERY } from './generated_examples/sql_queries/SQLQueriesMappingQueries';
 import { _QUERY_CUSTOMER_SETS } from './generated_examples/sql_query_sets/SQLQuerySetsMappingQueries';
 
 /** or on the operations that are not conditions of a column. Where the parentheses go in a chain of and and or is in the specs (finance trade_or). */
 describe('or', () => {
   const price = new IntegerAttribute('Price', 'price', 'INT', new Table('trades', []));
+  // exists and not exists combined with or, under an and, are specced (orgchart_exists: exists_or_a_comparison_under_an_and, not_exists_or_a_comparison)
   describe('or', () => {
     it('NoOperation or anything matches every row', () => {
       expect(new NoOperation().or(price.eq(1))).toBeInstanceOf(NoOperation);
     });
 
-    it('exists and notExists combine with or', () => {
-      const node = new JoinTreeNodeOperation(JoinOperation.onKeys('Child', new Table('child', []), new Column('id', 'INT', new Table('trades', [])), new Column('fk', 'INT', new Table('child', [])), JoinKind.LEFT));
-      expect(new ExistsOperation(node).or(price.eq(1)).operator).toBe('OR');
-      expect(new NotExistsOperation(node).or(price.eq(1)).operator).toBe('OR');
-    });
   });
 });
 

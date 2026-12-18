@@ -13,17 +13,10 @@ import { TradeFinder } from './generated_examples/finance/TradeFinder';
 /** Arithmetic between numeric columns. Arithmetic of aggregates and of functions, and a filter on an expression, are specced in finance and companies. */
 describe('arithmetic', () => {
   const a = new DoubleAttribute('A', 'a', 'DOUBLE', new Table('t', []));
-  const b = new DoubleAttribute('B', 'b', 'DOUBLE', new Table('t', []));
-  const select = (...columns: Parameters<typeof toSql>[2]) =>
-    toSql(null, null, columns, new Table('t', [new Column('a', 'DOUBLE', new Table('t', [])), new Column('b', 'DOUBLE', new Table('t', []))]), new NoOperation());
   // the operators, a number on either side, every bracket case (a_column_combined_with_itself_in_a_chain, a_column_divided_by_an_expression_of_itself, ...), a name and a
   // filter on a result are specced (one_column_times_another, a_sum_inside_a_product_needs_brackets, filter_on_arithmetic ...): what is left is here
   describe('the SQL', () => {
-
-    it('is grouped by the other columns when it holds an aggregate', () => {
-      expect(select(b, a.sum().dividedBy(a.count())).endsWith('GROUP BY "t0"."b"')).toBe(true);
-    });
-
+    // a column beside an aggregate of aggregates is grouped (a_column_beside_an_aggregate_of_aggregates_is_grouped)
     it('a function that gives text is not a number', () => {
       const upper = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', [])).toUpperCase();
       // text has no arithmetic: the compiler refuses it, and so does a call that gets past it
@@ -88,13 +81,10 @@ describe('chained functions', () => {
   });
   describe('comparing an expression', () => {
 
-    it('compares with another expression, or an attribute', () => {
-      expect(where(name.length().gt(price.abs()))).toBe('LENGTH("t0"."name") > ABS("t0"."price")');
+    // an expression compared with another expression, and a quote in the value, are specced (the_length_of_a_text_is_compared_with_a_function_of_a_number_column,
+    // a_function_of_a_column_is_compared_with_a_value_with_a_quote): an expression compared with a plain column is not
+    it('compares with an attribute', () => {
       expect(where(name.length().gt(price))).toBe('LENGTH("t0"."name") > "t0"."price"');
-    });
-
-    it('escapes a quote in the value', () => {
-      expect(where(name.toUpperCase().eq("O'BRIEN"))).toBe(`UPPER("t0"."name") = 'O''BRIEN'`);
     });
 
   });

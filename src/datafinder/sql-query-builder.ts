@@ -5,7 +5,7 @@
  * sub-selects, and the stages of distinct, sort, limit and offset. It writes no SQL: `sql-generator` turns the query into the string.
  */
 import { Attribute, Comparand } from './attribute';
-import { RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias } from '../model/relational';
+import { pyList, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias } from '../model/relational';
 import { BusinessDateAndProcessingTemporalColumns, BusinessDateRangeColumns, type ProcessingRangeColumns, MilestoningColumns, SingleBusinessDateColumn, SingleProcessingDatetimeColumn, AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { View, ViewDefinitionError } from '../model/view';
 import { DateAttribute, DateTimeAttribute } from './typed-attributes';
@@ -858,7 +858,7 @@ export function ownSorts(query: OrderedQuerySpecification, alias: TableAlias, so
   return sorts.map(sort => {
     const found = shownColumn(query, sort.column);
     if (found === undefined) {
-      throw new Error(`The rows after a limit or an offset are ordered by the columns of the result: ${JSON.stringify(query.columns.map(columnName))} (result.column('name').ascending())`);
+      throw new Error(`The rows after a limit or an offset are ordered by the columns of the result: ${pyList(query.columns.map(columnName))} (result["name"].ascending())`);
     }
     return new SortOperation(new ColumnWithJoin(alias.column(columnName(found), columnType(found)), undefined), sort.direction, sort.nullsFirst);
   });

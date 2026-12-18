@@ -169,6 +169,8 @@ describe('view joins', () => {
 });
 
 describe('toView', () => {
+  // two columns of one name, a view of a union and a view with a business date or a date range are specced (company_error: two_columns_of_a_view_with_the_same_name,
+  // a_view_of_a_union; business_range_error: a_view_with_a_business_date, a_view_of_a_date_range)
   // the columns of a view (the display names in snake_case, the validity columns, a group by) and a filter on it are specced (trade_view:
   // each_trade_sees_the_account_applicable_when_it_was_recorded, grouped_view_groups_by_the_validity_columns_too, filter_on_a_root_column)
   const OWNER_TRADES = new Table('vt.trades', []);
@@ -210,11 +212,6 @@ describe('toView', () => {
     expect(() => query([]).toView('v', 'reporting')).toThrow(/at least one/);
   });
 
-  it('two columns with the same name are rejected', () => {
-    expect(() => query([symbol(), symbol()]).toView('v', 'reporting')).toThrow(/same name/);
-  });
-
-
   it('a join that cannot be anchored is rejected when the view is defined', () => {
     const businessDated = new MilestonedTable('vt.rate', [], new SingleBusinessDateColumn(new Column('rate_date', 'DATE')));
     expect(() => query([symbol(), accountName(businessDated)]).toView('v', 'reporting')).toThrow(/no business date to anchor/);
@@ -226,10 +223,6 @@ describe('toView', () => {
     expect(view.columnNames()).toEqual(['name']);
   });
 
-  it('a view of a result that is not over a table is rejected', () => {
-    const union = { name: 'u' } as unknown as Table;
-    expect(() => query([symbol()], new NoOperation(), union).toView('v', 'reporting')).toThrow(/over a table/);
-  });
 });
 
 describe('ViewResult', () => {
