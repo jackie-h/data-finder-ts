@@ -1,14 +1,8 @@
 /** alias() names a column in the result. Mirrors TestAlias in the Python project. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import type * as http from 'node:http';
-import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
-import { GraphQLConnect } from '../src/datafinder/graphql-runner';
-import { clearRunner, registerRunner } from '../src/datafinder/runner';
+import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
-import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
 import { Alias, Aliasable, Column, CountAllOperation, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
-import { csvTable, startGraphQLServer } from './csv-graphql-server';
 import type { Attribute } from '../src/datafinder/attribute';
 
 const select = (...columns: (Attribute | RelationalOperationElement)[]) =>
@@ -44,26 +38,3 @@ describe('alias in SQL', () => {
   });
 });
 
-
-describe('alias against GraphQL', () => {
-  let server: http.Server;
-  let endpoint: GraphQLEndpoint;
-  const runner = new GraphQLConnect();
-
-  beforeAll(async () => {
-    let url: string;
-    ({ server, url } = await startGraphQLServer({
-      companies: csvTable('companies.csv', { id: ['id', 'int'], name: 'name', category: 'category' }),
-    }));
-    endpoint = new GraphQLEndpoint(url, new GraphQLFilterConvention('where', 'order_by', 'limit'));
-    registerRunner(runner);
-  });
-  afterAll(() => { clearRunner(); server.close(); });
-
-  it('reads the column and names it', async () => {
-    const f = new GraphQLCompanyFinder(endpoint);
-    const rows = await f.findAll([f.name().alias('Company'), f.category()]).orderBy(f.name().ascending()).limit(1).toRows();
-    expect(rows).toEqual([['Acme Corp', 'Technology']]);
-    expect(runner.lastColumns).toEqual(['Company', 'Category']);
-  });
-});

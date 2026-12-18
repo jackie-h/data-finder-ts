@@ -1,25 +1,15 @@
-/** constant() selects a fixed value next to the columns. Mirrors TestConstantColumns and the Python companies specs. */
+/**
+ * constant() selects a fixed value next to the columns. Its rows, names, SQL and errors are specced (constant_string_column, constant_number_and_boolean_columns ...),
+ * and the specs run on GraphQL too: what is left is the refusal of a GraphQL query of only constants.
+ */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type * as http from 'node:http';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { constant } from '../src/datafinder';
 import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
-
-// the SQL of a constant, its types and its errors are specced (companies_constant, a_constant_that_is_a_list, a_quote_in_a_text_constant ...)
-type Case = [string, (f: CompanyFinder) => ReturnType<CompanyFinder['findAll']>, unknown[][]];
-const cases: Case[] = [
-  ['constant string column', f => f.findAll([f.name(), constant('Hello').alias('Greeting')]).orderBy(f.name().ascending()).limit(2),
-    [['Acme Corp', 'Hello'], ['Acme Industries', 'Hello']]],
-  ['constant number and boolean columns', f => f.findAll([f.name(), constant(7).alias('Seven'), constant(1.5).alias('Ratio'), constant(true).alias('Flag')]).orderBy(f.name().ascending()).limit(1),
-    [['Acme Corp', 7, 1.5, true]]],
-  ['constant column is named Constant by default', f => f.findAll([f.name(), constant(1)]).orderBy(f.name().ascending()).limit(1),
-    [['Acme Corp', 1]]],
-  ['constant column with a filter and no matches', f => f.findAll([f.name(), constant('x').alias('X')], f.name().eq('Nobody')), []],
-];
 
 describe('against GraphQL', () => {
   let server: http.Server;
@@ -35,19 +25,6 @@ describe('against GraphQL', () => {
     registerRunner(runner);
   });
   afterAll(() => { clearRunner(); server.close(); });
-
-  for (const [name, query, expected] of cases) {
-    it(name, async () => {
-      const result = query(new GraphQLCompanyFinder(endpoint) as unknown as CompanyFinder);
-      expect(await result.toRows()).toEqual(expected);
-    });
-  }
-
-  it('names the columns', async () => {
-    const f = new GraphQLCompanyFinder(endpoint);
-    await f.findAll([f.name(), constant(1), constant('x').alias('X')]).limit(1).toRows();
-    expect(runner.lastColumns).toEqual(['Name', 'Constant', 'X']);
-  });
 
   it('refuses a query of only constants', async () => {
     const f = new GraphQLCompanyFinder(endpoint);
