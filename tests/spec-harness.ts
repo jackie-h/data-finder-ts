@@ -11,7 +11,6 @@ import { DuckDBConnection } from '@duckdb/node-api';
 import type { FinderResult, ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
-import { isKnownSqlDifference } from './known-sql-differences';
 
 let _specsDir: string | undefined;
 
@@ -176,12 +175,7 @@ export async function runExpectation(
     expectPostgresSql(result, expected);   // and the SQL of PostgreSQL, which needs no database
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
     const sql = result.toSql('duckdb').trim();
-    if (expected.sql !== undefined) {
-      const same = sql === expected.sql.trim();
-      const name = expect.getState().currentTestName;
-      if (!same && !isKnownSqlDifference(name)) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
-      if (same && isKnownSqlDifference(name)) throw new Error(`The SQL is now the expected one: take '${name}' off KNOWN_SQL_DIFFERENCES`);
-    }
+    if (expected.sql !== undefined && sql !== expected.sql.trim()) throw new Error(`Expected SQL: ${expected.sql}\nActual SQL:   ${sql}`);
     if (expected.sqlContains !== undefined) expect(sql).toContain(expected.sqlContains);
     if (expected.unexpectedSql !== undefined) expect(sql).not.toContain(expected.unexpectedSql);
   }
