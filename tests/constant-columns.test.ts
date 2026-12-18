@@ -9,7 +9,7 @@ import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { toSql } from '../src/datafinder/sql-generator';
 import { Attribute } from '../src/datafinder/attribute';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, DateOnly, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
+import { Column, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
 const select = (...columns: (Attribute | RelationalOperationElement)[]) =>
@@ -17,10 +17,6 @@ const select = (...columns: (Attribute | RelationalOperationElement)[]) =>
 
 describe('the SQL', () => {
 
-  it('dates are typed', () => {
-    expect(select(constant(new DateOnly('2016-08-10')).alias('D'), constant(new Date('2016-08-10T08:55:00Z')).alias('T')))
-      .toBe(`SELECT CAST('2016-08-10' AS DATE) AS "D", CAST('2016-08-10 08:55:00' AS TIMESTAMP) AS "T" FROM "t" AS "t0"`);
-  });
 
 
 

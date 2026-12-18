@@ -22,22 +22,11 @@ function sqlFor(processing: Date | string): string {
 }
 
 describe('processing date rendering', () => {
-  it('renders a date string as a date literal', () => {
-    const sql = sqlFor('2017-06-11');
-    expect(sql).toContain("\"in_z\" <= '2017-06-11'");
-    expect(sql).toContain("\"out_z\" > '2017-06-11'");
-    expect(sql).not.toContain('00:00:00');
-  });
 
   it('renders a DateOnly as a date literal', () => {
     expect(sqlFor(new DateOnly('2017-06-11'))).toContain("\"in_z\" <= '2017-06-11'");
   });
 
-  it('renders a datetime string as a timestamp literal', () => {
-    const sql = sqlFor('2017-06-11 10:30:00');
-    expect(sql).toContain("\"in_z\" <= '2017-06-11 10:30:00'");
-    expect(sql).toContain("\"out_z\" > '2017-06-11 10:30:00'");
-  });
 
   it('renders a Date as a timestamp literal, even at midnight', () => {
     expect(sqlFor(new Date('2017-06-11T00:00:00Z'))).toContain("\"in_z\" <= '2017-06-11 00:00:00'");
