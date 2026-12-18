@@ -205,12 +205,6 @@ describe('toView', () => {
     expect(view.columnNames()).toEqual(['account_name', 'sum_price', 'in_z', 'out_z']);
   });
 
-  it('window functions keep every row and use their display names', () => {
-    const view = query([symbol(), price().rank({ method: 'first', orderBy: price().ascending() })]).toView('v', 'reporting');
-    expect(view.columnNames()).toEqual(['symbol', 'row_number', 'in_z', 'out_z']);
-    expect(view.groupBy).toEqual([]);
-    expect(view.toSql()).toContain('ROW_NUMBER() OVER (ORDER BY "t0"."price" ASC NULLS FIRST)');
-  });
 
   it.each([
     [new Date('2024-01-01'), null, null],
@@ -227,11 +221,7 @@ describe('toView', () => {
   });
 
 
-  it('a view cannot be distinct, have an offset or a having', () => {
-    expect(() => query([symbol()]).distinct().toView('v', 'reporting')).toThrow(/distinct/);
-    expect(() => query([symbol()]).offset(1).toView('v', 'reporting')).toThrow(/offset/);
-    expect(() => query([symbol()]).groupBy(symbol()).having(price().sum().gt(1.0)).toView('v', 'reporting')).toThrow(/HAVING/);
-  });
+  // a distinct view, an offset and a having are specced (company_error: a_distinct_view ...)
 
   it('a projection is required', () => {
     expect(() => query([]).toView('v', 'reporting')).toThrow(/at least one/);

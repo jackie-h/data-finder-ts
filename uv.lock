@@ -14,7 +14,7 @@ supported-markers = [
 
 [[package]]
 name = "data-finder"
-version = "0.1.26.dev40"
+version = "0.1.26.dev50"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
@@ -22,9 +22,9 @@ dependencies = [
     { name = "pandas", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "sqlglot", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/96/3712fa081b5d5c10f5f613fdd6bc65d283a509ce7161246a49b5fdf9892a/data_finder-0.1.26.dev40.tar.gz", hash = "sha256:1b02ba83ea53a81cc672c269130346d578d5f173afa86951eaea302980005a98", size = 249584, upload-time = "2026-12-18T02:19:19.199Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/e1/c40f3bf9d2d913b426ac2ebaa32f94197a7ffc65d556ad9096db86f15f30/data_finder-0.1.26.dev50.tar.gz", hash = "sha256:3a1c8c98fe482c448fce18cfc74cc6766a8605ce268b57e19d00ee747b9b354b", size = 251254, upload-time = "2026-12-18T03:17:36.394Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/4a/1181f64ccab10a08a2e860c1a8c6f6d75ea9cad70b0a2c8046ea76046dbf/data_finder-0.1.26.dev40-py3-none-any.whl", hash = "sha256:324a9d9602f827c0ed5402a3541c462fd4881a2673c1bdcd529d671b213a8193", size = 240636, upload-time = "2026-12-18T02:19:17.649Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/cd/17a83a51a83770e2a42dfd0541d59197da65de111836ad8270db46634941/data_finder-0.1.26.dev50-py3-none-any.whl", hash = "sha256:ad2c2379afee7701834e01aad9033cdfb89e6539e2cc081abb53e5bc16b8f31f", size = 242696, upload-time = "2026-12-18T03:17:34.903Z" },
 ]
 
 [package.optional-dependencies]
@@ -49,7 +49,7 @@ spark = [
 
 [package.metadata]
 requires-dist = [
-    { name = "data-finder", extras = ["markdown"], specifier = "==0.1.26.dev40" },
+    { name = "data-finder", extras = ["markdown"], specifier = "==0.1.26.dev50" },
     { name = "duckdb", specifier = ">=1.0,<2" },
     { name = "pyspark", marker = "extra == 'spark'", specifier = "==3.5.9" },
     { name = "pytest", specifier = ">=9.0.0" },

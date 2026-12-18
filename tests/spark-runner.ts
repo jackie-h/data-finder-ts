@@ -4,10 +4,11 @@
  */
 import { SparkSession } from 'ts-spark-connector';
 import { DEFAULT_TIMEOUT_MS, QueryRunner, QueryTarget, registerRunner, clearRunner } from '../src/datafinder/runner';
-import { toSql } from '../src/datafinder/sql-generator';
+import { toSql, viewStatements } from '../src/datafinder/sql-generator';
 import type { Attribute } from '../src/datafinder/attribute';
 import { Interval } from '../src/model/relational';
 import type { Table, SortOperation, RelationalOperationElement, Operation } from '../src/model/relational';
+import type { View } from '../src/model/view';
 import type { SeedTarget } from './spec-harness';
 
 export const SPARK_CONNECT_URL = process.env.SPARK_CONNECT_URL ?? 'sc://localhost:15002';
@@ -50,6 +51,16 @@ export class SparkRunner implements QueryRunner {
     processingDatetimeTo: Date | null = null,
   ): Promise<unknown[][]> {
     const sql = toSql(businessDate, processingDatetime, columns as Attribute[], table as Table, op, orderBy, groupBy, limit, businessDateTo, distinct, offset, having, this.dialect, processingDatetimeTo);
+    return this.run(sql);
+  }
+
+  async createView(view: View): Promise<void> {
+    for (const statement of viewStatements(view, this.dialect)) await this.session.sql(statement).collect();
+  }
+
+  async selectView(view: View, orderBy: string[] = [], _timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<unknown[][]> {
+    let sql = `SELECT * FROM ${view.qualifiedName}`;
+    if (orderBy.length > 0) sql += ' ORDER BY ' + orderBy.map(column => `\`${column}\``).join(', ');
     return this.run(sql);
   }
 
