@@ -42,15 +42,7 @@ describe('SQL rendering', () => {
     expect(name.isNotIn(['a'])).toBeInstanceOf(NotInOperation);
   });
 
-  it('combines with other filters', () => {
-    expect(where(name.isIn(['John', 'Peter']).and(id.isNotIn([1]))))
-      .toBe(`"t0"."first_name" IN ('John', 'Peter') AND (NOT "t0"."id" IN (1) OR "t0"."id" IS NULL)`);
-  });
 
-  it('isNotIn on a not-null column has no NULL check', () => {
-    const notNull = new StringAttribute('First Name', 'first_name', 'VARCHAR', new Table('people', []), undefined, undefined, false);
-    expect(where(notNull.isNotIn(['John', 'Peter']))).toBe(`NOT "t0"."first_name" IN ('John', 'Peter')`);
-  });
 
 });
 

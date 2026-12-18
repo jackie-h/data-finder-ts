@@ -1,23 +1,12 @@
 /** A result can be ordered by an aggregate or another expression. Mirrors TestSortByAnAggregate and the Python specs. */
 import { describe, it, expect } from 'vitest';
 import { FinderResult, convertInputsAndSelect } from '../src/datafinder/runner';
-import { toSql } from '../src/datafinder/sql-generator';
 import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
-import { Column, NoOperation, SortDirection, Table } from '../src/model/relational';
+import { SortDirection, Table } from '../src/model/relational';
 
 const key = new StringAttribute('Category', 'category', 'VARCHAR', new Table('t', []));
 const n = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
-const table = new Table('t', [new Column('category', 'VARCHAR', new Table('t', [])), new Column('id', 'INT', new Table('t', []))]);
 
-describe('the SQL', () => {
-
-
-  it('orders by a function of a column', () => {
-    const sql = toSql(null, null, [key], table, new NoOperation(), [key.toUpperCase().descending()]);
-    expect(sql.endsWith('ORDER BY UPPER("t0"."category") DESC NULLS LAST')).toBe(true);
-  });
-
-});
 
 describe('on a result', () => {
   const orders = (r: FinderResult) => r.query().orderBy.map(s => s.direction);

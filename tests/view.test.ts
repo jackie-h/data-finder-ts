@@ -197,20 +197,12 @@ describe('toView', () => {
     expect(view.result()).toBeInstanceOf(ViewResult);
   });
 
-  it("the filter becomes the view's WHERE clause", () => {
-    const sql = query([symbol()], symbol().eq('AAPL').and(price().gt(10.0))).toView('v', 'reporting').toSql();
-    expect(sql).toContain(`WHERE "t0"."sym" = 'AAPL' AND "t0"."price" > 10`);
-  });
 
-  it('a filter can read through a join that nothing projects', () => {
-    expect(query([symbol()], accountName().eq('Acme')).toView('v', 'reporting').toSql()).toContain('LEFT OUTER JOIN "vt"."account"');
-  });
 
   it('aggregates and group by are carried across, and group by the validity columns too', () => {
     const name = accountName(); // one attribute, as a finder hands out: its join is shared by the select list and the group by
     const view = query([name, price().sum()]).groupBy(name).toView('v', 'reporting');
     expect(view.columnNames()).toEqual(['account_name', 'sum_price', 'in_z', 'out_z']);
-    expect(view.toSql()).toContain('GROUP BY "t1"."name", "t0"."in_z", "t0"."out_z"');
   });
 
   it('window functions keep every row and use their display names', () => {

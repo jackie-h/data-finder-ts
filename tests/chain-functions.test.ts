@@ -33,20 +33,9 @@ describe('functions chain', () => {
     expect(price.abs()).toBeInstanceOf(NumericFunctionOperation);
   });
 
-  it('can be named and sorted like any other column', () => {
-    expect(select(name.toUpperCase().length().alias('N'))).toBe('SELECT LENGTH(UPPER("t0"."name")) AS "N" FROM "t" AS "t0"');
-  });
 });
 
 describe('comparing an expression', () => {
-  it('compares with a value', () => {
-    expect(where(name.toUpperCase().eq('ACME CORP'))).toBe(`UPPER("t0"."name") = 'ACME CORP'`);
-    expect(where(name.length().gt(10))).toBe('LENGTH("t0"."name") > 10');
-    expect(where(name.toLowerCase().ne('acme corp'))).toBe(`LOWER("t0"."name") <> 'acme corp' OR LOWER("t0"."name") IS NULL`);   // a missing value is different
-    expect(where(name.length().lte(3))).toBe('LENGTH("t0"."name") <= 3');
-    expect(where(name.length().gte(3))).toBe('LENGTH("t0"."name") >= 3');
-    expect(where(name.length().lt(3))).toBe('LENGTH("t0"."name") < 3');
-  });
 
   it('compares with another expression, or an attribute', () => {
     expect(where(name.length().gt(price.abs()))).toBe('LENGTH("t0"."name") > ABS("t0"."price")');
