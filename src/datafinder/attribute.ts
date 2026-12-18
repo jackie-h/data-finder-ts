@@ -121,7 +121,7 @@ export abstract class Attribute implements Aliasable {
   /** @internal The extra arguments of `COALESCE` for an `orElse` default, which is a string, a number or a boolean. */
   protected orElseArguments(defaultValue: string | number | boolean): (string | number | boolean)[] {
     if (!['string', 'number', 'boolean'].includes(typeof defaultValue)) {
-      throw new TypeError(`An orElse default is a string, number or boolean, not ${defaultValue === null ? 'null' : typeof defaultValue}`);
+      throw new TypeError('A default for a missing value must be text, a number or a boolean');
     }
     return [defaultValue];
   }

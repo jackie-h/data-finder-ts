@@ -6,29 +6,10 @@ import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/compa
 import { GraphQLConnect } from '../src/datafinder/graphql-runner';
 import { constant } from '../src/datafinder';
 import { clearRunner, registerRunner } from '../src/datafinder/runner';
-import { toSql } from '../src/datafinder/sql-generator';
-import { Attribute } from '../src/datafinder/attribute';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
-const select = (...columns: (Attribute | RelationalOperationElement)[]) =>
-  toSql(null, null, columns, new Table('t', [new Column('a', 'INT', new Table('t', []))]), new NoOperation());
-
-describe('the SQL', () => {
-
-
-
-
-  it('escapes a quote in a string', () => {
-    expect(select(constant("it's"))).toBe(`SELECT 'it''s' AS "Constant" FROM "t" AS "t0"`);
-  });
-
-  it('other types are refused', () => {
-    expect(() => constant([1] as never)).toThrow(TypeError);
-  });
-});
-
+// the SQL of a constant, its types and its errors are specced (companies_constant, a_constant_that_is_a_list, a_quote_in_a_text_constant ...)
 type Case = [string, (f: CompanyFinder) => ReturnType<CompanyFinder['findAll']>, unknown[][]];
 const cases: Case[] = [
   ['constant string column', f => f.findAll([f.name(), constant('Hello').alias('Greeting')]).orderBy(f.name().ascending()).limit(2),

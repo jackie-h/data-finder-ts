@@ -1316,7 +1316,7 @@ export function valueOperand(value: unknown): ConstantOperation {
   if (value instanceof DateOnly) return new DateConstantOperation(value); // before Date: DateOnly is a Date
   if (value instanceof Date) return new DateTimeConstantOperation(value);
   if (value instanceof Interval) return new IntervalConstantOperation(value);
-  throw new TypeError(`A value to compare with is a boolean, a finite number, a string, a date or an interval, not ${value === null ? 'null' : typeof value}`);
+  throw new TypeError('A value to compare with must be a boolean, number, text, date, datetime or interval');
 }
 
 /** The thing to compare or calculate with: an expression as it is, an attribute as its column, a value as a constant. */

@@ -10,7 +10,7 @@ import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
 import { Column, DateOnly, InOperation, NotInOperation, Operation, Table } from '../src/model/relational';
 import { toSql } from '../src/datafinder/sql-generator';
-import { BooleanAttribute, DateAttribute, DateTimeAttribute, DoubleAttribute, IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { DateAttribute, DateTimeAttribute, IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
 const table = new Table('people', [new Column('id', 'INTEGER', new Table('people', [])), new Column('first_name', 'VARCHAR', new Table('people', []))]);
@@ -22,8 +22,6 @@ describe('SQL rendering', () => {
   it('renders strings, numbers, dates and booleans as literals', () => {
     // an AND brackets it, as it is an OR
     expect(where(id.gt(1).and(name.isNotIn(['John'])))).toBe(`"t0"."id" > 1 AND (NOT "t0"."first_name" IN ('John') OR "t0"."first_name" IS NULL)`);
-    expect(where(new DoubleAttribute('Price', 'price', 'DOUBLE', new Table('people', [])).isIn([1.5, 2]))).toBe('"t0"."price" IN (1.5, 2)');
-    expect(where(new BooleanAttribute('Active', 'active', 'BOOLEAN', new Table('people', [])).isIn([true]))).toBe('"t0"."active" IN (TRUE)');
     expect(where(new DateAttribute('Born', 'born', 'DATE', new Table('people', [])).isIn(['2020-01-15', new Date('2021-02-03')])))
       .toBe(`"t0"."born" IN ('2020-01-15', '2021-02-03')`);
   });

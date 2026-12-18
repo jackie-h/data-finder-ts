@@ -673,11 +673,11 @@ export class FinderResult {
     const a = this._asOf;
     if (a.businessDate !== null || a.businessDateTo !== null || a.processingDatetime !== null || a.processingDatetimeTo !== null) {
       throw new ViewDefinitionError(
-        'A view has no dates: pass null for the business date and processing time, and the view will expose the milestoning columns instead');
+        'A view has no dates: give no business date or processing time, and the view will expose the milestoning columns instead');
     }
     if (q.distinct) throw new ViewDefinitionError('A view cannot be distinct');
     if (q.offset !== undefined) throw new ViewDefinitionError('A view has no row offset');
-    if (q.having !== undefined) throw new ViewDefinitionError('A view has no HAVING; filter the rows you read back from it');
+    if (q.having !== undefined) throw new ViewDefinitionError('A view has no filter on its groups; filter the rows you read back from it');
     if (q.orderBy.length > 0 || q.limit !== undefined) {
       throw new ViewDefinitionError('A view cannot have an order or a row limit: order the rows when you read from the view');
     }
@@ -761,21 +761,27 @@ export class ViewResult {
 
 /** A processing date input keeps the precision it was given: a date stays a date, a timestamp a timestamp. */
 export function convertProcessingDate(value: Date | string | null): Date | null {
-  if (typeof value === 'string' && DATE_ONLY_PATTERN.test(value)) return new DateOnly(value + 'T00:00:00Z');
-  return convertDate(value);
+  if (value === null) return null;
+  if (value instanceof Date) return value;
+  if (typeof value !== 'string') throw new TypeError('A processing time must be text, a datetime or a date');
+  // zone-less strings are read as UTC, matching how dates are formatted into SQL, so the value doesn't shift with the machine's timezone
+  if (DATE_ONLY_PATTERN.test(value)) return validDate(new DateOnly(value + 'T00:00:00Z'), value);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return validDate(new Date(value.replace(' ', 'T') + 'Z'), value);
+  throw new Error("A processing time written as text must be 'YYYY-MM-DD HH:MM:SS' or 'YYYY-MM-DD'");
 }
 
 export function convertDate(value: Date | string | null): Date | null {
   if (value === null) return null;
   if (value instanceof Date) return value;
-  // Zone-less strings (YYYY-MM-DD, or YYYY-MM-DD HH:MM[:SS]) are read as UTC, matching how
-  // dates are formatted into SQL, so the value doesn't shift with the machine's timezone.
-  let normalized = value;
-  if (DATE_ONLY_PATTERN.test(value)) normalized = value + 'T00:00:00Z';
-  else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)) normalized = value.replace(' ', 'T') + 'Z';
-  const d = new Date(normalized);
-  if (isNaN(d.getTime())) throw new Error(`Cannot parse date: ${value}`);
-  return d;
+  if (typeof value !== 'string') throw new TypeError('A business date must be text or a date');
+  if (!DATE_ONLY_PATTERN.test(value)) throw new Error("A business date written as text must be 'YYYY-MM-DD'");
+  return validDate(new Date(value + 'T00:00:00Z'), value);
+}
+
+// a string of the right shape that is not a day (2024-02-30) is as much a format error as any other
+function validDate(date: Date, text: string): Date {
+  if (isNaN(date.getTime())) throw new Error(`Cannot parse date: ${text}`);
+  return date;
 }
 
 // a bare boolean column is a condition (`conditionOf` makes it `.isTrue()` where a filter is taken in), as `Operation` is in Python;
@@ -828,12 +834,12 @@ export function convertInputsAndSelectForDateRange(
   table: QueryTarget,
   op: RelationalOperationElement | BooleanAttribute = new NoOperation(),
 ): FinderResult {
-  if (businessDateFrom == null) throw new Error('businessDateFrom is required for findForDateRange');
-  if (businessDateTo == null) throw new Error('businessDateTo is required for findForDateRange');
+  if (businessDateFrom == null) throw new Error('A date range needs the business date it starts at');
+  if (businessDateTo == null) throw new Error('A date range needs the business date it ends at');
   // a table with no processing columns, such as a single business date, has no processing time to give
   const milestoning = milestoningColumnsOf(table as unknown as Relation);
   if (processingDatetime == null && milestoning !== undefined && hasProcessingRange(milestoning)) {
-    throw new Error('processingTime is required for findForDateRange');
+    throw new Error('A date range over a table with a processing time needs a processing time');
   }
   return new FinderResult(
     convertDate(businessDateFrom),

@@ -56,7 +56,7 @@ export function constant(value: boolean | number | string | Date | Interval): Co
   if (value instanceof DateOnly) return new DateConstantOperation(value); // before Date: DateOnly is a Date
   if (value instanceof Date) return new DateTimeConstantOperation(value);
   if (value instanceof Interval) return new IntervalConstantOperation(value);
-  throw new TypeError(`A constant column holds a boolean, a finite number, a string, a date or an interval, not ${value === null ? 'null' : typeof value}`);
+  throw new TypeError('A constant column holds a boolean, number, text, date, datetime or interval');
 }
 
 /**
