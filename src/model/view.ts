@@ -3,6 +3,51 @@ import {
   Alias, Column, NoOperation, QuerySpecification, type RelationalOperationElement, Table, containsAggregate, containsAggregateOrWindow, pyList,
 } from './relational';
 
+export type RefreshKind = 'manual' | 'every' | 'cron' | 'on_update' | 'on_commit';
+
+/**
+ * When a materialized view is brought up to date with the tables it reads, as Python's `Refresh`. A backend supports some of these and refuses the others,
+ * and says so when the DDL is written (`SqlDialect.refreshKinds`).
+ *
+ * `manual` is on request (the default: nothing in the DDL), `every` on a schedule of hours, days or weeks, `cron` on a Quartz cron schedule (six fields,
+ * in a time zone), `on_update` when a table it reads changes (at most as often as `atMostEveryMs`), and `on_commit` when a transaction commits.
+ */
+export class Refresh {
+  private constructor(
+    readonly kind: RefreshKind,
+    readonly period?: readonly [number, 'hour' | 'day' | 'week'],
+    readonly cron?: string,
+    readonly timeZone?: string,
+    readonly atMostEveryMs?: number,
+  ) {}
+
+  static manual(): Refresh { return new Refresh('manual'); }
+
+  /** On a schedule of every so many hours, days or weeks: give one of them. */
+  static every(options: { hours?: number; days?: number; weeks?: number }): Refresh {
+    const given = ([['hour', options.hours], ['day', options.days], ['week', options.weeks]] as const).filter(([, n]) => n !== undefined);
+    if (given.length !== 1) throw new Error(`A schedule is every so many hours, days or weeks, one of them, but ${given.length} were given`);
+    const [unit, n] = given[0];
+    if (!Number.isInteger(n) || (n as number) < 1) throw new Error(`A schedule is every one or more ${unit}s, but ${n} was given`);
+    return new Refresh('every', [n as number, unit]);
+  }
+
+  /** On a Quartz cron schedule: seconds, minutes, hours, day of month, month and day of week, with `?` for the day field that is not used. */
+  static onCron(cron: string, timeZone: string): Refresh {
+    if (cron.trim().split(/\s+/).length !== 6) throw new Error(`A cron schedule has six fields (seconds minutes hours day-of-month month day-of-week), but "${cron}" was given`);
+    if (timeZone.trim() === '') throw new Error('A cron schedule needs a time zone');
+    return new Refresh('cron', undefined, cron, timeZone);
+  }
+
+  /** When a table the view reads changes, and no more often than `atMostEveryMs` (at least a minute) when it is given. */
+  static onUpdate(atMostEveryMs?: number): Refresh {
+    if (atMostEveryMs !== undefined && atMostEveryMs < 60_000) throw new Error(`A refresh on update is at most every minute or longer, but ${atMostEveryMs / 1000} seconds was given`);
+    return new Refresh('on_update', undefined, undefined, undefined, atMostEveryMs);
+  }
+
+  static onCommit(): Refresh { return new Refresh('on_commit'); }
+}
+
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Raised when a view definition can't be made reproducible or unambiguous. */
@@ -39,8 +84,15 @@ export class View extends QuerySpecification {
   readonly projection: readonly Alias[];
   readonly name: string;
   readonly schema: string;
+  /** What was given to group by, before the validity columns are added to a grouped view. */
+  readonly declaredGroupBy: readonly RelationalOperationElement[];
+  /**
+   * Set for a materialized view: a view whose rows are stored, as of when it was refreshed, and the `refresh` that says when it is brought up to date.
+   * (Python has a `MaterializedView` class; a class here cannot be both that and a `ViewDefinition`, so it is this.)
+   */
+  readonly refresh?: Refresh;
 
-  constructor(name: string, schema: string, table: Table, projection: readonly Alias[], filter?: RelationalOperationElement, groupBy: RelationalOperationElement[] = []) {
+  constructor(name: string, schema: string, table: Table, projection: readonly Alias[], filter?: RelationalOperationElement, groupBy: RelationalOperationElement[] = [], refresh?: Refresh) {
     checkIdentifier('View name', name);
     checkIdentifier('Schema name', schema);
     const milestoning = table instanceof MilestonedTable ? table.milestoningColumns.columns() : [];
@@ -51,6 +103,8 @@ export class View extends QuerySpecification {
     }
     super([...projection, ...milestoningAliases], filter ?? new NoOperation(), grouped, table);
     this.projection = [...projection];
+    this.declaredGroupBy = [...groupBy];
+    this.refresh = refresh;
     this.name = name;
     this.schema = schema;
     this.validate();

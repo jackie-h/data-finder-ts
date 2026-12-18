@@ -47,6 +47,15 @@ export function viewStatements(view: View, dialect: DialectName | SqlDialect = '
   const d = dialectOf(dialect);
   const schema = d.quoteIdentifier(view.schema);
   const select = viewSqlToString(view, d).replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+  if (view.refresh !== undefined) {
+    const { refresh } = view;
+    if (d.refreshKinds === undefined || d.refreshKinds.length === 0 || d.createMaterializedView === undefined) throw new Error('This backend does not support materialized views');
+    if (refresh.kind !== 'manual' && !d.refreshKinds.includes(refresh.kind)) {
+      const when = { every: 'on a schedule', cron: 'on a cron schedule', on_update: 'when its tables change', on_commit: 'when a transaction commits' }[refresh.kind];
+      throw new Error(`This backend does not support a materialized view that is refreshed ${when}`);
+    }
+    return [`CREATE SCHEMA IF NOT EXISTS ${schema}`, ...d.createMaterializedView(`${schema}.${d.quoteIdentifier(view.name)}`, select, refresh)];
+  }
   return [`CREATE SCHEMA IF NOT EXISTS ${schema}`, ...d.createView(`${schema}.${d.quoteIdentifier(view.name)}`, select)];
 }
 

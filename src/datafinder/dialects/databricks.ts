@@ -4,6 +4,18 @@ import type { SqlDialect } from '../dialect';
 import { SECONDS_PER, keySql, number } from './shared';
 import { POSTGRES } from './postgres';
 
+const EVERY_LIMITS = { hour: 72, day: 31, week: 8 } as const;
+
+const databricksLiteral = (text: string): string => "'" + text.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
+
+function intervalOf(milliseconds: number): string {
+  const seconds = Math.trunc(milliseconds / 1000);
+  for (const [unit, size] of [['DAY', 86_400], ['HOUR', 3_600], ['MINUTE', 60]] as const) {
+    if (seconds % size === 0) return `INTERVAL ${seconds / size} ${unit}`;
+  }
+  return `INTERVAL ${seconds} SECOND`;
+}
+
 export const DATABRICKS: SqlDialect = {
   name: 'databricks',
   // a double-quoted token is a string in Databricks; identifiers take backticks
@@ -19,6 +31,20 @@ export const DATABRICKS: SqlDialect = {
   intervalLiteral: (amount, unit) => `INTERVAL '${amount}' ${unit}`,
   substring: (element, start, length) => `SUBSTRING(${element}, ${start}${length === undefined ? '' : `, ${length}`})`,
   createView: (name, select) => [`CREATE OR REPLACE VIEW ${name} AS ${select}`],
+  refreshKinds: ['manual', 'every', 'cron', 'on_update'],
+  createMaterializedView: (name, select, refresh) => {
+    let schedule = '';
+    if (refresh.kind === 'every') {
+      const [count, unit] = refresh.period!;
+      if (count > EVERY_LIMITS[unit]) throw new Error(`A Databricks schedule is at most ${EVERY_LIMITS[unit]} ${unit}s, but ${count} was given`);
+      schedule = ` SCHEDULE EVERY ${count} ${unit.toUpperCase()}${count !== 1 ? 'S' : ''}`;
+    } else if (refresh.kind === 'cron') {
+      schedule = ` SCHEDULE CRON ${databricksLiteral(refresh.cron ?? '')} AT TIME ZONE ${databricksLiteral(refresh.timeZone ?? '')}`;
+    } else if (refresh.kind === 'on_update') {
+      schedule = ' TRIGGER ON UPDATE' + (refresh.atMostEveryMs !== undefined ? ` AT MOST EVERY ${intervalOf(refresh.atMostEveryMs)}` : '');
+    }
+    return [`CREATE OR REPLACE MATERIALIZED VIEW ${name}${schedule} AS ${select}`];
+  },
   columnName: name => name,
   extractPart: part => part,
   // Spark's SECOND is an exact DECIMAL(8, 6) with the fraction (59.5): the second of the time is the whole second, as it is elsewhere

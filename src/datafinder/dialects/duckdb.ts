@@ -46,6 +46,9 @@ export const DUCKDB: SqlDialect = {
   intervalLiteral: (amount, unit) => `INTERVAL '${amount}' ${unit}`,
   substring: (element, start, length) => `SUBSTRING(${element}, ${start}${length === undefined ? '' : `, ${length}`})`,
   createView: (name, select) => [`CREATE OR REPLACE VIEW ${name} AS ${select}`],
+  // DuckDB has no materialized views
+  refreshKinds: [],
+  createMaterializedView: undefined,
   columnName: name => (RESERVED.has(name.toLowerCase()) ? `"${name}"` : name),
   dateDiff: (unit, from, to) => POSTGRES.dateDiff(unit, from, to).replace(/DATE_TRUNC\('(\w+)'/g, (_, part: string) => `DATE_TRUNC('${part.toUpperCase()}'`),
   regexMatches: (expression, pattern) => `REGEXP_MATCHES(${expression}, ${pattern})`,

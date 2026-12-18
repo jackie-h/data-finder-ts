@@ -1,3 +1,4 @@
+import type { Refresh, RefreshKind } from '../model/view';
 /**
  * The SQL a query is written in. The generator writes Postgres by default; a dialect says where another database
  * differs, so the same query can be sent to DuckDB or Databricks, through the hooks below, which the
@@ -53,6 +54,12 @@ export interface SqlDialect {
 
   /** The statements that make a view from its SELECT, after the one that makes its schema: PostgreSQL's drops the view and creates it. */
   createView(qualifiedName: string, select: string): string[];
+
+  /** The kinds of `Refresh` a materialized view of this database can have. None (or absent): it has no materialized views, and asking for one is refused. */
+  readonly refreshKinds?: readonly RefreshKind[];
+
+  /** The statements that create the materialized view of `select` that is refreshed as `refresh`, replacing one of that name. */
+  createMaterializedView?(qualifiedName: string, select: string, refresh: Refresh): string[];
 
   /** A table, schema or table alias name as it is written: PostgreSQL's SQL quotes each, as Python's translation of the SQL does; the others write it as it is. */
   identifier(name: string): string;

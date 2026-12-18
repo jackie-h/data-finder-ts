@@ -18,6 +18,10 @@ export const POSTGRES: SqlDialect = {
   intervalLiteral: (amount, unit) => `INTERVAL '${amount} ${unit}'`,
   substring: (element, start, length) => `SUBSTRING(${element} FROM ${start}${length === undefined ? '' : ` FOR ${length}`})`,
   createView: (name, select) => [`DROP VIEW IF EXISTS ${name}`, `CREATE VIEW ${name} AS ${select}`],
+  // a refresh is REFRESH MATERIALIZED VIEW, run when it is wanted: PostgreSQL has no schedule of its own
+  refreshKinds: ['manual'],
+  // a materialized view of that name is dropped, and a plain view of that name is not (DROP MATERIALIZED VIEW refuses it): drop it first to change the kind
+  createMaterializedView: (name, select) => [`DROP MATERIALIZED VIEW IF EXISTS ${name}`, `CREATE MATERIALIZED VIEW ${name} AS ${select} WITH DATA`],
   columnName: doubleQuoted,
   extractPart: part => part,
   extractSecond: element => `EXTRACT(SECOND FROM ${element})`,
