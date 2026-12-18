@@ -11,7 +11,6 @@ import { registerDuckDb } from './duckdb-runner';
 import { loadSuite } from './spec-suites';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
-import { constant, double } from '../src/datafinder';
 import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
 import { toSql } from '../src/datafinder/sql-generator';
 import { intervalString } from '../src/datafinder/sql-strings';
@@ -62,16 +61,9 @@ describe('null order', () => {
 });
 
 describe('what differs', () => {
+  // a selected double, an integer and a whole number written as a double are specced (companies_constant: a_bare_double_constant ...)
   // a percentile's order, a date moved by days, months or years, a string aggregate, the day of the week, the parts of a date and a date difference are
   // specced in each dialect (the .sql of data-finder-specs-sql-postgres, -duckdb and -spark)
-  it('a selected double is written as it is, and double() keeps a whole number a double', () => {
-    for (const dialect of ['postgres', 'duckdb', 'databricks'] as const) {
-      expect(sql(dialect, constant(1.5)), dialect).toContain('SELECT 1.5 AS');
-      expect(sql(dialect, double(5)), dialect).toContain('SELECT 5.0 AS');
-      expect(sql(dialect, constant(5)), dialect).toContain('SELECT 5 AS');
-    }
-  });
-
   it.each([DatePart.MONTH, DatePart.YEAR, DatePart.HOUR, DatePart.MINUTE, DatePart.SECOND])('Postgres differences in %s are written', unit => {
     expect(POSTGRES.dateDiff(unit, 'a', 'b')).toMatch(/EXTRACT/);
     expect(POSTGRES.dateDiff(unit, 'a', 'b')).not.toContain('AGE');
@@ -135,10 +127,8 @@ describe('the corpus', () => {
 
 describe('an interval is written in the units ANSI has', () => {
   it('a week is 7 days and a microsecond a millionth of a second', () => {
-    expect(intervalString(2, DatePart.WEEK, DUCKDB)).toBe("INTERVAL '14' DAY");
-    expect(intervalString(5, DatePart.MICROSECOND, DUCKDB)).toBe("INTERVAL '0.000005' SECOND");
+    // a week, a few microseconds and a fraction of a second taken from a datetime are specced (a_few_microseconds_added_to_and_taken_from_a_datetime_constant): a negative length is not
     expect(intervalString(-1_500_000, DatePart.MICROSECOND, DUCKDB)).toBe("INTERVAL '-1.500000' SECOND");
-    expect(intervalString(3, DatePart.HOUR, DUCKDB)).toBe("INTERVAL '3' HOUR");
   });
 
   it('a quarter, a day of the week and a day of the year are not a length of time', () => {

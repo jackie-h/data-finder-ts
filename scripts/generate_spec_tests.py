@@ -347,6 +347,8 @@ class Translator:
                 raise NotImplementedError(f'a call of {name}')
             self.used.add(FREE_FUNCTIONS[name])
             assert not kwargs, (name, kwargs)
+            if name == 'exists':
+                return f"(exists as any)({', '.join(args)})"   # the specs give it a condition of the wrong type, which the types refuse
             return f"{FREE_FUNCTIONS[name]}({', '.join(args)})"
         assert fn['kind'] == 'attr', fn
         owner, name = self.expr(fn['on']), fn['name']

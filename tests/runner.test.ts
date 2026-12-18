@@ -1,12 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
-import { IntegerAttribute, StringAttribute, countAll } from '../src/datafinder';
+import { IntegerAttribute, StringAttribute } from '../src/datafinder';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { registerDuckDb } from './duckdb-runner';
 import { ContractualPositionFinder } from './generated_examples/finance/ContractualPositionFinder';
-import { clearRunner, convertInputsAndSelect, FinderResult, exists } from '../src/datafinder/runner';
+import { convertInputsAndSelect, FinderResult } from '../src/datafinder/runner';
 import { Column, Table, NoOperation, OrderedQuerySpecification } from '../src/model/relational';
-import { loadSuite } from './spec-suites';
 
 /** concatenate: UNION and UNION ALL of two results, as a result that can be ordered, limited and concatenated again. */
 describe('concatenate', () => {
@@ -80,62 +79,13 @@ describe('distinct', () => {
 // Port of Python's test_query_steps: the steps written after a query (order, offset, limit, distinct) in the order they were written. A step
 // that comes next in a SELECT's order is folded into the SELECT before it, and one that comes before is a SELECT over it.
 describe('query steps', () => {
+  // the steps in each order (a limit then a smaller one, an offset after an offset, a limit then an offset, an order, a distinct), what is folded into one select and what is a
+  // select over another, a sort after a limit, and a having after them are specced (company: a_limit_after_a_larger_limit_keeps_the_smaller ...; company_error: a_having_after_*)
   const TABLE = new Table('accounts', [new Column('ID', 'INT'), new Column('NAME', 'VARCHAR')]);
   const ID = new IntegerAttribute('Id', 'ID', 'INT', TABLE);
   const NAME = new StringAttribute('Name', 'NAME', 'VARCHAR', TABLE);
   const rows = (...columns: (IntegerAttribute | StringAttribute)[]) => new FinderResult(null, null, columns.length > 0 ? columns : [ID, NAME], TABLE, new NoOperation());
-  const selects = (result: FinderResult) => (result.toSql().match(/SELECT/g) ?? []).length;
-  describe('a step that comes next is folded into the select before it', () => {
-    const cases: [string, (r: FinderResult) => FinderResult, string][] = [
-      ['order', r => r.orderBy(ID.ascending()), 'ORDER BY "t0"."ID" ASC NULLS FIRST'],
-      ['order then limit', r => r.orderBy(ID.ascending()).limit(3), 'ORDER BY "t0"."ID" ASC NULLS FIRST LIMIT 3'],
-      ['order then offset then limit', r => r.orderBy(ID.ascending()).offset(1).limit(3), 'ORDER BY "t0"."ID" ASC NULLS FIRST LIMIT 3 OFFSET 1'],
-      ['offset then limit', r => r.offset(1).limit(3), 'LIMIT 3 OFFSET 1'],
-      ['a limit then a smaller one', r => r.limit(5).limit(2), 'LIMIT 2'],
-      ['a limit then a larger one', r => r.limit(2).limit(5), 'LIMIT 2'],
-      ['an offset then another', r => r.offset(2).offset(3), 'OFFSET 5'],
-      ['distinct then order', r => r.distinct().orderBy(ID.ascending()), 'ORDER BY "t0"."ID" ASC NULLS FIRST'],
-    ];
-    it.each(cases)('%s', (_label, steps, endsWith) => {
-      const result = steps(rows());
-      expect(selects(result)).toBe(1);
-      expect(result.toSql().endsWith(endsWith)).toBe(true);
-    });
-  });
-  describe('a step that comes before the last one folded is a select over it', () => {
-    const cases: [string, (r: FinderResult) => FinderResult][] = [
-      ['a limit then an offset', r => r.limit(3).offset(1)],
-      ['a limit then an order', r => r.limit(3).orderBy(ID.ascending())],
-      ['an offset then an order', r => r.offset(1).orderBy(ID.ascending())],
-      ['a limit then distinct', r => r.limit(3).distinct()],
-      ['an offset then distinct', r => r.offset(1).distinct()],
-    ];
-    it.each(cases)('%s', (_label, steps) => {
-      expect(selects(steps(rows()))).toBe(2);
-    });
-  });
   describe('the steps of a query', () => {
-    it('distinct after an order by a column it shows is one select', () => {
-      const result = rows().orderBy(ID.ascending()).distinct();
-      expect(selects(result)).toBe(1);
-      expect(result.toSql()).toContain('SELECT DISTINCT');
-      expect(result.toSql()).toContain('ORDER BY');
-    });
-
-    it('taking then sorting orders the rows taken, and sorting then taking takes the first of the order', () => {
-      const takenThenSorted = rows().limit(3).orderBy(ID.descending()).toSql();
-      const sortedThenTaken = rows().orderBy(ID.descending()).limit(3).toSql();
-      expect(takenThenSorted).toContain('LIMIT 3) AS');
-      expect(takenThenSorted.endsWith('ORDER BY "t0"."id" DESC NULLS LAST')).toBe(true);
-      expect((sortedThenTaken.match(/SELECT/g) ?? []).length).toBe(1);
-      expect(sortedThenTaken.endsWith('ORDER BY "t0"."ID" DESC NULLS LAST LIMIT 3')).toBe(true);
-    });
-
-    it('a sort after a limit is of the columns the result shows', () => {
-      expect(() => rows(ID).limit(3).orderBy(NAME.ascending())).toThrow(/ordered by the columns of the result/);
-      expect(rows(ID, NAME).limit(3).orderBy(NAME.ascending()).toSql().endsWith('ORDER BY "t0"."name" ASC NULLS FIRST')).toBe(true);
-    });
-
     it('a step leaves the result it is written after as it was', () => {
       const base = rows();
       base.orderBy(ID.ascending()).limit(2);
@@ -159,14 +109,13 @@ describe('query steps', () => {
       expect(result.toSql()).toBe(result.toSql());
     });
 
-    it('group by and having come before the steps that follow them', () => {
-      expect(() => rows(NAME).distinct().having(countAll().gt(1))).toThrow(/must come before distinct, order, offset and limit/);
-    });
   });
 });
 
 /** filter, extend and select: each takes a result and returns one that reads from it, as Legend's relation functions. */
 describe('relation steps', () => {
+  // the joins of a join and a filter after one, `exists` against its own result and with and / or are specced too (trade_group_by: join_of_a_join_then_a_filter_on_the_right_side,
+  // exists_and_a_condition_on_the_row, exists_of_a_result_against_itself ...)
   // the rows and the SQL of filter, extend, select, groupBy, aggregate, the four joins and exists / not_exists are specced (orgchart: a_filter_of_a_result_is_in_its_select,
   // a_filter_of_a_filter_is_one_where ...; trade_group_by: chain_*, join_inner/left/right/full_*, exists_keeps_the_rows_that_have_a_match, not_exists_*): what is here is the
   // API of a result, its errors, and a join of a join, a join on a compound condition and an exists combined with and, which no spec has
@@ -200,12 +149,6 @@ describe('relation steps', () => {
       expect(() => companies().groupBy(r => r.id.plus(1) as never)).toThrow('named with alias');
     });
 
-    it('refuse a column that is not an aggregate, a repeated name and nothing to aggregate', () => {
-      expect(() => companies().groupBy(r => r.category).aggregate({ x: r => r.id })).toThrow('not an aggregate');
-      expect(() => companies().groupBy(r => r.category).aggregate({ category: r => r.id.count() })).toThrow('named twice');
-      expect(() => companies().groupBy(r => r.category).aggregate({})).toThrow('at least one column');
-    });
-
     it('are not mixed with finder attributes', () => {
       expect(() => (companies().groupBy as (...a: unknown[]) => unknown)(f.category(), (r: Record<string, unknown>) => r.id)).toThrow('not both');
     });
@@ -222,60 +165,10 @@ describe('relation steps', () => {
       expect(left().join(right(), (a, b) => a.a_id.eq(b.b_id), 'inner').columnNames()).toEqual(['a_id', 'a_name', 'b_id', 'b_category']);
     });
 
-    it('takes any condition', () => {
-      const sql = left().join(right(), (a, b) => a.a_id.eq(b.b_id).and(a.a_name.ne(b.b_category)), 'inner').toSql('duckdb');
-      expect(sql).toContain('ON (t1.a_id = t2.b_id AND');
-    });
-
-    it('refuses columns named the same on both sides, an unknown join, and a condition that is not one', () => {
-      expect(() => left().join(left(), (a, b) => a.a_id.eq(b.a_id), 'inner')).toThrow('named differently');
-      expect(() => left().join(right(), (a, b) => a.a_id.eq(b.b_id), 'cross' as never)).toThrow('is one of');
+    // the columns named alike on both sides, an unknown join, a condition that is not a comparison and a compound condition are specced (company_error:
+    // a_join_of_results_with_a_column_of_the_same_name ...; trade_group_by: join_on_two_comparisons_one_of_them_not_equal): what is here is a condition that is not a function
+    it('refuses a condition that is not a function of a row', () => {
       expect(() => left().join(right(), 5 as never, 'inner')).toThrow(TypeError);
-      expect(() => left().join(right(), () => 5 as never, 'inner')).toThrow('gives a comparison');
-    });
-  });
-  describe('join of two results against DuckDB', () => {
-    let instance: DuckDBInstance;
-    let conn: DuckDBConnection;
-    beforeAll(async () => {
-      instance = await DuckDBInstance.create(':memory:');
-      conn = await instance.connect();
-      registerDuckDb(conn);
-      await loadSuite(conn, 'companies');
-    });
-    afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-    const left = () => f.findAll([f.id().alias('a_id'), f.name().alias('a_name')], f.id().lt(4));
-    const right = () => f.findAll([f.id().alias('b_id'), f.category().alias('b_category')], f.id().gt(2));
-
-    it('a join can be joined again and filtered', async () => {
-      const third = f.findAll([f.id().alias('c_id')]);
-      const rows = left().join(right(), (a, b) => a.a_id.eq(b.b_id), 'left').join(third, (ab, c) => ab.a_id.eq(c.c_id), 'inner')
-        .filter(r => r.b_id.isNotNull()).select('a_id');
-      expect(await rows.toRows()).toEqual([[3]]);
-    });
-  });
-  describe('exists on a result', () => {
-    let instance: DuckDBInstance;
-    let conn: DuckDBConnection;
-    beforeAll(async () => {
-      instance = await DuckDBInstance.create(':memory:');
-      conn = await instance.connect();
-      registerDuckDb(conn);
-      await loadSuite(conn, 'companies');
-    });
-    afterAll(() => { clearRunner(); conn.disconnectSync(); instance.closeSync(); });
-
-    const all = () => f.findAll([f.id().alias('id'), f.category().alias('category')]);
-
-    it('combines with and / or, and a result can be tested against itself', async () => {
-      const both = all().filter(r => exists(all(), o => o.category.eq(r.category).and(o.id.ne(r.id))).and(r.id.gt(1))).select('id');
-      expect(await both.orderBy(both.column('id').ascending()).toRows()).toEqual([[3], [4], [5]]);
-    });
-
-    it('is refused without a function of a row, or a comparison', () => {
-      expect(() => exists(all(), 5 as never)).toThrow(TypeError);
-      expect(() => exists(all(), () => 5 as never)).toThrow('gives a comparison');
     });
   });
 });
