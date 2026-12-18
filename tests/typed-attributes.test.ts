@@ -151,9 +151,23 @@ describe('isIn and isNotIn', () => {
   const name = new StringAttribute('First Name', 'first_name', 'VARCHAR', new Table('people', []));
   const where = (op: Operation) => toSql(null, null, [id], table, op).split(' WHERE ')[1];
   describe('SQL rendering', () => {
-    it('renders a date column\'s list of a text and a Date as date literals (Python\'s types refuse a text there)', () => {
-      expect(where(new DateAttribute('Born', 'born', 'DATE', new Table('people', [])).isIn(['2020-01-15', new Date('2021-02-03')])))
-        .toBe(`"t0"."born" IN ('2020-01-15', '2021-02-03')`);
+    // a list of dates for a date or datetime column is specced (a_datetime_column_is_in_a_list_of_dates ...); a text in it is refused, as in Python, whose
+    // types refuse a text where a date is meant (a comparison with a single value written as text is still taken)
+    it.each([
+      ['a list of text', ['2020-01-15', '2020-02-15']],
+      ['a text and a Date', ['2020-01-15', new Date('2021-02-03')]],
+    ])('refuses a date column tested against %s', (_label, values) => {
+      const born = new DateAttribute('Born', 'born', 'DATE', new Table('people', []));
+      const moment = new DateTimeAttribute('Moment', 'moment', 'TIMESTAMP', new Table('people', []));
+      const message = 'A list of values to test against must be of the type tested, but the value is date or datetime and one in the list is text';
+      expect(() => born.isIn(values)).toThrow(message);
+      expect(() => born.isNotIn(values)).toThrow(message);
+      expect(() => moment.isIn(values)).toThrow(message);
+    });
+
+    it('takes a list of dates for a date column', () => {
+      const born = new DateAttribute('Born', 'born', 'DATE', new Table('people', []));
+      expect(where(born.isIn([new Date('2020-01-15'), new Date('2021-02-03')]))).toBe(`"t0"."born" IN ('2020-01-15', '2021-02-03')`);
     });
 
     it('is an InOperation / NotInOperation', () => {

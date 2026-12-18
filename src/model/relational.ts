@@ -1289,13 +1289,16 @@ export function checkComparable(mine: unknown, other: unknown): void {
   throw new TypeError(`A comparison needs the same type on each side, but one side is ${a} and the other is ${b}`);
 }
 
-/** Each value of a list tested against is of the type tested. */
+/**
+ * Each value of a list tested against is of the type tested, as in Python: a date or a datetime column takes dates, and refuses a text, though
+ * a comparison with a single value takes one written as text (`checkComparable`).
+ */
 export function checkListKinds(mine: unknown, values: readonly unknown[]): void {
   const a = valueKind(mine);
   if (a === undefined) return;
   for (const value of values) {
     const b = valueKind(value);
-    if (b === undefined || a === b || (typeof value === 'string' && a === 'date or datetime')) continue;
+    if (b === undefined || a === b) continue;
     throw new TypeError(`A list of values to test against must be of the type tested, but the value is ${a} and one in the list is ${b}`);
   }
 }
