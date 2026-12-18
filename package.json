@@ -104,7 +104,7 @@
     "generate:graphql": "uv run python example/generate_graphql_examples.py",
     "generate:specs": "uv run python scripts/generate_spec_tests.py",
     "generate:tpch": "uv run python scripts/generate_tpch_bih_specs.py",
-    "check:dialects": "DIALECT_CORPUS=.dialect-corpus.json vitest run tests/dialects.test.ts && uv run python scripts/validate_dialects.py .dialect-corpus.json",
+    "check:dialects": "DIALECT_CORPUS=.dialect-corpus.json vitest run tests/dialect.test.ts && uv run python scripts/validate_dialects.py .dialect-corpus.json",
     "spark:start": "scripts/spark-connect.sh start",
     "spark:stop": "scripts/spark-connect.sh stop",
     "test:spark": "npm run generate:specs && scripts/spark-connect.sh start && SPARK_SPECS=1 vitest run tests/generated_specs/spark; status=$?; scripts/spark-connect.sh stop; exit $status"
