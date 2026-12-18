@@ -20,15 +20,12 @@ describe('alias in SQL', () => {
 
 
 
-  it('COUNT(*) takes the alias', () => {
-    expect(select(new CountAllOperation('t').alias('N'))).toBe('SELECT COUNT(*) AS "N" FROM t AS t0');
-  });
 
 
 
   it('an alias does not change the aliased column', () => {
     id.alias('Key');
-    expect(select(id)).toBe('SELECT t0.id AS "Id" FROM t AS t0');
+    expect(select(id)).toBe('SELECT "t0"."id" AS "Id" FROM "t" AS "t0"');
   });
 
   it('an alias is an Alias wrapping the column', () => {

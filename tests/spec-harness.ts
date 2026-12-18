@@ -41,6 +41,13 @@ export function sparkSqlDir(): string {
   return dir;
 }
 
+/** The `specs` folder of the SQL that data-finder sends to PostgreSQL (`data-finder-specs-sql-postgres`): a `.sql` at the path of each spec. */
+export function postgresSqlDir(): string {
+  const dir = path.join(__dirname, '..', '.specs', 'sql', 'postgres');
+  if (!existsSync(dir)) execFileSync('uv', ['run', 'python', 'scripts/specs_source.py'], { encoding: 'utf8' });
+  return dir;
+}
+
 /** Path of a CSV file of rows in `data-finder-specs`. */
 export function examplePath(file: string): string {
   return path.join(specsDir(), 'data', file);
@@ -74,6 +81,8 @@ export interface Expectation {
   sql?: string;
   /** The SQL Python sends to Spark (the `.sql` file of the spec in the Spark SQL package), which ours is compared with exactly. */
   sparkSql?: string;
+  /** The SQL Python sends to PostgreSQL (the `.sql` file of the spec in the PostgreSQL SQL package), which ours is compared with exactly: no database is run. */
+  postgresSql?: string;
   /** Fragment that must appear in the generated SQL. */
   sqlContains?: string;
   /** Fragment that must not appear in the generated SQL. */
@@ -130,6 +139,13 @@ function expectSparkSql(result: FinderResult | ViewResult, expected: Expectation
   if (sql !== expected.sparkSql.trim()) throw new Error(`Expected Spark SQL: ${expected.sparkSql}\nActual SQL:         ${sql}`);
 }
 
+/** The SQL we write for PostgreSQL, the default of `toSql()`, is the SQL Python sends to it, to the character. Nothing is run on a PostgreSQL. */
+function expectPostgresSql(result: FinderResult | ViewResult, expected: Expectation): void {
+  if (expected.postgresSql === undefined) return;
+  const sql = result.toSql('postgres').trim();
+  if (sql !== expected.postgresSql.trim()) throw new Error(`Expected PostgreSQL SQL: ${expected.postgresSql}\nActual SQL:         ${sql}`);
+}
+
 /**
  * A spec of an error: the query is refused, as a TypeError where Python's is a TypeError (`kind` is `type`) and as another error where it is a ValueError, with
  * With the message of the spec, to the character. It is refused as it is built or as its SQL is written, as nothing is run.
@@ -157,6 +173,7 @@ export async function runExpectation(
 ): Promise<void> {
   if (backend === 'duckdb') {
     expectSparkSql(result, expected);   // needs no Spark, so the specs that the Spark run skips are checked too
+    expectPostgresSql(result, expected);   // and the SQL of PostgreSQL, which needs no database
     // the SQL the spec expects is the SQL sent to DuckDB: the whole of it, and the fragments it holds and does not hold
     const sql = result.toSql('duckdb').trim();
     if (expected.sql !== undefined) {

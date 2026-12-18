@@ -61,7 +61,7 @@ describe('its type', () => {
   it('a column of intervals compares with an Interval', () => {
     const owner = new Table('t', [new Column('gap', 'INTERVAL')]);
     const gap = new IntervalAttribute('Gap', 'gap', 'INTERVAL', owner);
-    expect(toSql(null, null, [gap], owner, gap.gt(Interval.days(1)), [], [], undefined)).toContain("t0.gap > INTERVAL '86400' SECOND");
-    expect(toSql(null, null, [gap.max()], owner, new NoOperation(), [], [], undefined)).toContain('MAX(t0.gap)');
+    expect(toSql(null, null, [gap], owner, gap.gt(Interval.days(1)), [], [], undefined)).toContain(`"t0"."gap" > INTERVAL '86400 SECOND'`);
+    expect(toSql(null, null, [gap.max()], owner, new NoOperation(), [], [], undefined)).toContain('MAX("t0"."gap")');
   });
 });

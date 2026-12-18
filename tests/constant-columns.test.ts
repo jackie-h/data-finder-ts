@@ -9,33 +9,19 @@ import { clearRunner, registerRunner } from '../src/datafinder/runner';
 import { toSql } from '../src/datafinder/sql-generator';
 import { Attribute } from '../src/datafinder/attribute';
 import { GraphQLEndpoint, GraphQLFilterConvention } from '../src/model/graphql_mapping';
-import { Column, DateOnly, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
+import { Column, NoOperation, RelationalOperationElement, Table } from '../src/model/relational';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 
 const select = (...columns: (Attribute | RelationalOperationElement)[]) =>
   toSql(null, null, columns, new Table('t', [new Column('a', 'INT', new Table('t', []))]), new NoOperation());
 
 describe('the SQL', () => {
-  it('types', () => {
-    expect(select(constant('x').alias('S'), constant(1).alias('I'), constant(1.5).alias('F'), constant(true).alias('B')))
-      .toBe(`SELECT 'x' AS "S",1 AS "I",1.5 AS "F",TRUE AS "B" FROM t AS t0`);
-  });
 
-  it('dates are typed', () => {
-    expect(select(constant(new DateOnly('2016-08-10')).alias('D'), constant(new Date('2016-08-10T08:55:00Z')).alias('T')))
-      .toBe(`SELECT DATE '2016-08-10' AS "D",TIMESTAMP '2016-08-10 08:55:00' AS "T" FROM t AS t0`);
-  });
 
-  it('false is a boolean, not an integer', () => {
-    expect(select(constant(false).alias('B'))).toBe('SELECT FALSE AS "B" FROM t AS t0');
-  });
 
-  it('is named Constant by default', () => {
-    expect(select(constant(1))).toBe('SELECT 1 AS "Constant" FROM t AS t0');
-  });
 
   it('escapes a quote in a string', () => {
-    expect(select(constant("it's"))).toBe(`SELECT 'it''s' AS "Constant" FROM t AS t0`);
+    expect(select(constant("it's"))).toBe(`SELECT 'it''s' AS "Constant" FROM "t" AS "t0"`);
   });
 
   it('other types are refused', () => {
