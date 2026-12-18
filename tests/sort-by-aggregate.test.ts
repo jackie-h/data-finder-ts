@@ -1,30 +1,12 @@
 /** A result can be ordered by an aggregate or another expression. Mirrors TestSortByAnAggregate and the Python specs. */
 import { describe, it, expect } from 'vitest';
-import { FinderResult, convertInputsAndSelect } from '../src/datafinder/runner';
-import { IntegerAttribute, StringAttribute } from '../src/datafinder/typed-attributes';
+import { StringAttribute } from '../src/datafinder/typed-attributes';
 import { SortDirection, Table } from '../src/model/relational';
 
 const key = new StringAttribute('Category', 'category', 'VARCHAR', new Table('t', []));
-const n = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
 
 
-describe('on a result', () => {
-  const orders = (r: FinderResult) => r.query().orderBy.map(s => s.direction);
-  const result = () => convertInputsAndSelect(null, null, [], new Table('t', []));
-
-  it('sorting by an expression again adds a sort', () => {
-    expect(orders(result().orderBy(n.count().ascending()).orderBy(n.count().descending()))).toEqual([SortDirection.DESC, SortDirection.ASC]);
-  });
-
-  it('sorting by the same expression object replaces its direction', () => {
-    const count = n.count();
-    expect(orders(result().orderBy(count.ascending()).orderBy(count.descending()))).toEqual([SortDirection.DESC]);
-  });
-
-  it('sorting by a column still replaces its earlier direction', () => {
-    expect(orders(result().orderBy(key.ascending()).orderBy(key.descending()))).toEqual([SortDirection.DESC]);
-  });
-});
+// sorting by an aggregate again, by the same one and by a column again are specced (chained_order_by_*)
 
 describe('sorting by an alias', () => {
   it('takes a direction and where the missing values go', () => {
