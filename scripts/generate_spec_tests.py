@@ -66,6 +66,8 @@ UNPORTED: list[tuple[str, str]] = [
      'TypeScript has no index of a text (slice(1) is the range from 1, not the character at 1) and its slice has no step (reverse() reverses), so there is nothing to refuse'),
     (r'^(a_view_comments_its_columns_with_the_descriptions_of_their_properties|the_description_of_an_alias_replaces_that_of_its_property)$',
      'the description of a property, an alias with a description and the comments of a view (data-finder 0.1.26.dev50) are not ported yet'),
+    (r'^(a_materialized_view_is_read_like_a_view|a_grouped_materialized_view_groups_by_the_validity_columns_too)$',
+     'materialized views and their refresh (data-finder 0.1.26.dev66) are not ported yet'),
 ]
 
 

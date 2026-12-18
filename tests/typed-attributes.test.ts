@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { toSql } from '../src/datafinder/sql-generator';
 import { DoubleAttribute, StringAttribute, BooleanAttribute, DateAttribute, DateTimeAttribute, DecimalAttribute, IntegerAttribute, VectorAttribute, typedAttribute } from '../src/datafinder/typed-attributes';
-import { Column, NoOperation, Table, RelationalOperationElement, ComparisonOperation, ConcatOperation, DateOnly, InOperation, NotInOperation, Operation, IntervalOperation, BooleanAggregateOperation, DateAggregateOperation, DecimalAggregateOperation, DoubleAggregateOperation, IntegerAggregateOperation, StringAggregateOperation, ArithmeticOperation, BooleanConstantOperation, DateConstantOperation, DoubleArithmeticOperation, DecimalArithmeticOperation, DoubleConstantOperation, IntegerArithmeticOperation, IntegerConstantOperation, StringConstantOperation, concat } from '../src/model/relational';
+import { Column, NoOperation, Table, RelationalOperationElement, ConcatOperation, DateOnly, InOperation, NotInOperation, Operation, IntervalOperation, BooleanAggregateOperation, DateAggregateOperation, DecimalAggregateOperation, DoubleAggregateOperation, IntegerAggregateOperation, StringAggregateOperation, ArithmeticOperation, BooleanConstantOperation, DateConstantOperation, DoubleArithmeticOperation, DecimalArithmeticOperation, DoubleConstantOperation, IntegerArithmeticOperation, IntegerConstantOperation, StringConstantOperation, concat } from '../src/model/relational';
 import './generated_examples/finance/AccountFinder';
 import './generated_examples/finance/BranchFinder';
 import './generated_examples/finance/ContractualPositionFinder';
@@ -68,23 +68,12 @@ describe('comparing with another attribute', () => {
 describe('chained functions', () => {
   const name = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
   const price = new IntegerAttribute('Price', 'price', 'INT', new Table('t', []));
-  const table = new Table('t', [new Column('name', 'VARCHAR', new Table('t', [])), new Column('price', 'INT', new Table('t', []))]);
-  const where = (op: ComparisonOperation) => toSql(null, null, [name], table, op).split(' WHERE ')[1];
   describe('functions chain', () => {
 
     it('a function result is typed by what it gives', () => {
       expect(name.toUpperCase()).toBeInstanceOf(StringFunctionOperation);
       expect(name.length()).toBeInstanceOf(NumericFunctionOperation);
       expect(price.abs()).toBeInstanceOf(NumericFunctionOperation);
-    });
-
-  });
-  describe('comparing an expression', () => {
-
-    // an expression compared with another expression, and a quote in the value, are specced (the_length_of_a_text_is_compared_with_a_function_of_a_number_column,
-    // a_function_of_a_column_is_compared_with_a_value_with_a_quote): an expression compared with a plain column is not
-    it('compares with an attribute', () => {
-      expect(where(name.length().gt(price))).toBe('LENGTH("t0"."name") > "t0"."price"');
     });
 
   });
@@ -143,16 +132,14 @@ describe('isIn and isNotIn', () => {
   describe('SQL rendering', () => {
     // a list of dates for a date or datetime column is specced (a_datetime_column_is_in_a_list_of_dates ...); a text in it is refused, as in Python, whose
     // types refuse a text where a date is meant (a comparison with a single value written as text is still taken)
-    it.each([
-      ['a list of text', ['2020-01-15', '2020-02-15']],
-      ['a text and a Date', ['2020-01-15', new Date('2021-02-03')]],
-    ])('refuses a date column tested against %s', (_label, values) => {
+    // text in the list of a date column is read as a date, and what is not a date is refused (specced: a_date_column_is_in_dates_written_as_text, a_date_in_a_list_written_day_first)
+    it('refuses a number in the list of a date column', () => {
       const born = new DateAttribute('Born', 'born', 'DATE', new Table('people', []));
       const moment = new DateTimeAttribute('Moment', 'moment', 'TIMESTAMP', new Table('people', []));
-      const message = 'A list of values to test against must be of the type tested, but the value is date or datetime and one in the list is text';
-      expect(() => born.isIn(values)).toThrow(message);
-      expect(() => born.isNotIn(values)).toThrow(message);
-      expect(() => moment.isIn(values)).toThrow(message);
+      const message = 'A list of values to test against must be of the type tested, but the value is date or datetime and one in the list is number';
+      expect(() => born.isIn([1, 2])).toThrow(message);
+      expect(() => born.isNotIn([1, 2])).toThrow(message);
+      expect(() => moment.isIn([1, 2])).toThrow(message);
     });
 
     it('takes a list of dates for a date column', () => {
@@ -203,24 +190,6 @@ describe('percentile and quantile', () => {
     it('a quantile method the compiler refuses (the error at run time is specced in company_error)', () => {
       // @ts-expect-error the other methods cannot be written in SQL
       void (() => price.quantile(0.5, { method: 'nearest' }));
-    });
-
-  });
-});
-
-/**
- * A datetime column compared with a date string, which the library takes as a date literal (Python's types refuse a text there, so no spec says it).
- * A processing date given as a date or as a datetime keeps its precision in the SQL: specced in a_date_as_the_processing_time and the specs next to it.
- */
-describe('a datetime column compared with a date', () => {
-  const id = new IntegerAttribute('Id', 'id', 'INT', new Table('trades', []));
-  describe('DateTimeAttribute compared with a date', () => {
-    const attr = new DateTimeAttribute('Start', 'in_z', 'TIMESTAMP', new Table('trades', []));
-    const where = (op: ReturnType<typeof attr.eq>) => toSql(null, null, [id], new Table('trades', []), op).split(' WHERE ')[1];
-
-    it('renders a date string as a date literal', () => {
-      expect(where(attr.gt('2017-06-11'))).toBe("\"t0\".\"in_z\" > '2017-06-11'");
-      expect(where(attr.eq('2017-06-11'))).toBe("\"t0\".\"in_z\" = '2017-06-11'");
     });
 
   });

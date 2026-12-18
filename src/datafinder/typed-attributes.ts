@@ -18,7 +18,8 @@ import {
   escapeLike,
   applyMixins,
   Arithmetic,
-  DATE_ONLY_PATTERN,
+  parseDate,
+  parseDateTime,
   BooleanConstantOperation,
   Decimal,
   DecimalConstantOperation,
@@ -420,25 +421,28 @@ export class BooleanAttribute extends Attribute implements ReadsAsCondition {
   }
 }
 
-function parseDate(value: Date | string): Date {
-  if (value instanceof Date) return value;
-  const d = new Date(value);
-  if (isNaN(d.getTime())) throw new Error(`Cannot parse date: ${value}`);
-  return d;
+/** A date as a value: text is read as a date (`YYYY-MM-DD`, and nothing else), a `Date` is the date. */
+function dateValue(value: Date | string): Date {
+  return typeof value === 'string' ? parseDate(value) : value;
+}
+
+/** A datetime as a value: text is read as a datetime (`YYYY-MM-DD HH:MM:SS`, or a date, at midnight), a `Date` is the datetime. */
+function dateTimeValue(value: Date | string): Date {
+  return typeof value === 'string' ? parseDateTime(value) : value;
 }
 
 /**
- * A timestamp comparison value: a `DateOnly` (or a `YYYY-MM-DD` string) is a date literal,
- * any other `Date` or string a timestamp literal.
+ * A timestamp comparison value: a `DateOnly` is a date literal, any other `Date`, and text, a timestamp literal (a date written as text is the
+ * timestamp at midnight, as Python reads it).
  */
 function temporalConstant(value: Date | string): DateConstantOperation | DateTimeConstantOperation {
-  if (typeof value === 'string' && DATE_ONLY_PATTERN.test(value)) return new DateConstantOperation(new DateOnly(value));
-  const date = parseDate(value);
+  const date = dateTimeValue(value);
   return date instanceof DateOnly ? new DateConstantOperation(date) : new DateTimeConstantOperation(date);
 }
 
 export class DateAttribute extends Attribute {
   valueKind(): string { return 'date or datetime'; }
+  fromText(text: string): unknown { return parseDate(text); }
   aggregateKind(): AggregateConstructor<DateAggregateOperation> { return DateAggregateOperation; }
 
   declare readonly valueType?: DateValue;
@@ -460,38 +464,39 @@ export class DateAttribute extends Attribute {
   ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
-    return new DateConstantOperation(parseDate(value as Date | string));
+    return new DateConstantOperation(dateValue(value as Date | string));
   }
 
   /** Filter to rows where this date equals `value`. */
   eq(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.EQUAL, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.EQUAL, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
   /** Filter to rows where this date does not equal `value`. */
   ne(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
   /** Filter to rows where this date is after `value`. */
   gt(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.GREATER_THAN, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
   /** Filter to rows where this date is before `value`. */
   lt(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.LESS_THAN, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
   /** Filter to rows where this date is on or after `value`. */
   gte(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.GREATER_THAN_OR_EQUAL_TO, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
   /** Filter to rows where this date is on or before `value`. */
   lte(value: Operand<DateValue>): ComparisonOperation {
-    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => new DateConstantOperation(parseDate((value as Date | string))));
+    return this.compared(ComparisonOperator.LESS_THAN_OR_EQUAL_TO, value, () => new DateConstantOperation(dateValue((value as Date | string))));
   }
 
 }
 
 export class DateTimeAttribute extends Attribute {
   valueKind(): string { return 'date or datetime'; }
+  fromText(text: string): unknown { return parseDateTime(text); }
   aggregateKind(): AggregateConstructor<DateTimeAggregateOperation> { return DateTimeAggregateOperation; }
 
   declare readonly valueType?: DateValue;
@@ -514,7 +519,7 @@ export class DateTimeAttribute extends Attribute {
 
   // a date in the list of a timestamp is a timestamp (at midnight), as Python writes it: a comparison keeps the date, but an IN list is of one type
   protected toConstant(value: AttributeValue): ConstantOperation {
-    return new DateTimeConstantOperation(parseDate(value as Date | string));
+    return new DateTimeConstantOperation(dateTimeValue(value as Date | string));
   }
 
   /** Filter to rows where this timestamp equals `value`. */

@@ -505,7 +505,7 @@ export class FinderResult {
   join(other: FinderResult, condition: (left: ResultRow, right: ResultRow) => Operation | ReadsAsCondition, how: 'inner' | 'left' | 'right' | 'full'): FinderResult {
     const kinds = Object.values(JoinKind) as string[];
     if (!kinds.includes(how)) throw new Error(`A join is one of ${pyList(kinds)}, not '${how}'`);
-    if (typeof condition !== 'function') throw new TypeError('A join condition is a function of a row of each: join(other, (a, b) => a.key.eq(b.key), \'inner\')');
+    if (typeof condition !== 'function') throw new TypeError('A join condition is a function of a row of each result, which gives a comparison of their columns');
     const { alias: leftAlias, attributes: left } = this.relation();
     const { alias: rightAlias, attributes: right } = other.relation();
     const repeated = [...left.keys()].filter(n => right.has(n)).sort();

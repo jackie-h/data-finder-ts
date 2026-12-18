@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect } from 'vitest';
 import { DuckDBConnection } from '@duckdb/node-api';
-import type { FinderResult, ViewResult } from '../src/datafinder/runner';
+import { ViewDefinition, type FinderResult, type ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
 
@@ -92,6 +92,8 @@ export interface Expectation {
   skipSpark?: string;
   /** Why no finder query can ask this (the TPC-BiH cases the finders cannot express); the test is skipped. */
   skip?: string;
+  /** For a view: the columns its rows are read back in the order of (a view has no order). */
+  orderBy?: string[];
   /** Floating point values are compared to a relative 1e-9: the last digits of an aggregate depend on the order of its rows. */
   approximate?: boolean;
 }
@@ -131,15 +133,14 @@ function normalize(value: unknown): unknown {
 }
 
 /** The Databricks SQL we write is the SQL Python sends to Spark (the `.sql` of the spec in `data-finder-specs-sql-spark`), to the character. */
-function expectSparkSql(result: FinderResult | ViewResult, expected: Expectation): void {
+function expectSparkSql(result: FinderResult | ViewResult | ViewDefinition, expected: Expectation): void {
   if (expected.sparkSql === undefined) return;
-  // a view is its SELECT in the package, where the DDL has the CREATE VIEW before it
-  const sql = result.toSql('databricks').trim().replace(/^CREATE OR REPLACE VIEW \S+ AS /, '');
+  const sql = result.toSql('databricks').trim();
   if (sql !== expected.sparkSql.trim()) throw new Error(`Expected Spark SQL: ${expected.sparkSql}\nActual SQL:         ${sql}`);
 }
 
 /** The SQL we write for PostgreSQL, the default of `toSql()`, is the SQL Python sends to it, to the character. Nothing is run on a PostgreSQL. */
-function expectPostgresSql(result: FinderResult | ViewResult, expected: Expectation): void {
+function expectPostgresSql(result: FinderResult | ViewResult | ViewDefinition, expected: Expectation): void {
   if (expected.postgresSql === undefined) return;
   const sql = result.toSql('postgres').trim();
   if (sql !== expected.postgresSql.trim()) throw new Error(`Expected PostgreSQL SQL: ${expected.postgresSql}\nActual SQL:         ${sql}`);
@@ -149,7 +150,7 @@ function expectPostgresSql(result: FinderResult | ViewResult, expected: Expectat
  * A spec of an error: the query is refused, as a TypeError where Python's is a TypeError (`kind` is `type`) and as another error where it is a ValueError, with
  * With the message of the spec, to the character. It is refused as it is built or as its SQL is written, as nothing is run.
  */
-export function runError(build: () => FinderResult | ViewResult, expected: Expectation): void {
+export function runError(build: () => FinderResult | ViewResult | ViewDefinition, expected: Expectation): void {
   const { kind, message } = expected.error!;
   let thrown: unknown;
   try {
@@ -165,11 +166,13 @@ export function runError(build: () => FinderResult | ViewResult, expected: Expec
 
 /** Equivalent of TestExpectation.run: SQL fragments, then column names, then values. */
 export async function runExpectation(
-  result: FinderResult | ViewResult,
+  result: FinderResult | ViewResult | ViewDefinition,
   runner: ColumnReporter,
   expected: Expectation,
   backend: Backend = 'duckdb',
 ): Promise<void> {
+  // a view is created by the runner and read back in the order of the spec: its SQL is each statement that creates it, one to a line
+  if (result instanceof ViewDefinition) result = result.result().orderBy(...(expected.orderBy ?? []));
   if (backend === 'duckdb') {
     expectSparkSql(result, expected);   // needs no Spark, so the specs that the Spark run skips are checked too
     expectPostgresSql(result, expected);   // and the SQL of PostgreSQL, which needs no database
@@ -244,7 +247,7 @@ export function projectRows(sqlCase: TpchBihSqlCase, names: string[], rows: unkn
 /** One generated expectation: the query is built from a finder so that cases can share one. */
 export interface SpecCase<F> {
   name: string;
-  query: (finder: F) => FinderResult | ViewResult;
+  query: (finder: F) => FinderResult | ViewResult | ViewDefinition;
   expected: Expectation;
 }
 

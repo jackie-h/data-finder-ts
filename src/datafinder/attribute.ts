@@ -158,9 +158,12 @@ export abstract class Attribute implements Aliasable {
   /** What this column holds, for a check that a comparison is of one type (see `valueKind`); a typed attribute says. */
   valueKind(): string | undefined { return undefined; }
 
+  /** A value written as text, as the value this column holds: the text as it is, unless the column reads it (a date or a datetime). */
+  fromText(text: string): unknown { return text; }
+
   /** A comparison of this column with a value, or with another column or an expression: `f.price().gt(f.cost().times(1.075))`. */
   protected compared(operator: ComparisonOperator, value: unknown, constant: () => ConstantOperation): ComparisonOperation {
-    checkComparable(this, value);
+    checkComparable(this, typeof value === 'string' ? this.fromText(value) : value);
     const other = value instanceof Attribute || value instanceof RelationalOperationElement;
     return new ComparisonOperation(this.cwj(), operator, other ? comparandOperand(value as Comparand) : constant());
   }
@@ -170,7 +173,8 @@ export abstract class Attribute implements Aliasable {
     throw new TypeError(`${this.constructor.name} does not support isIn / isNotIn`);
   }
 
-  private _constants(values: readonly AttributeValue[]): ConstantOperation[] {
+  private _constants(readFrom: readonly AttributeValue[]): ConstantOperation[] {
+    const values = readFrom.map(v => (typeof v === 'string' ? this.fromText(v) : v)) as AttributeValue[];
     if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
     checkListKinds(this, values);
     const constants = values.map(v => this.toConstant(v));

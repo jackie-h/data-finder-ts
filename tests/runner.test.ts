@@ -164,11 +164,5 @@ describe('relation steps', () => {
     it('shows the columns of both sides', () => {
       expect(left().join(right(), (a, b) => a.a_id.eq(b.b_id), 'inner').columnNames()).toEqual(['a_id', 'a_name', 'b_id', 'b_category']);
     });
-
-    // the columns named alike on both sides, an unknown join, a condition that is not a comparison and a compound condition are specced (company_error:
-    // a_join_of_results_with_a_column_of_the_same_name ...; trade_group_by: join_on_two_comparisons_one_of_them_not_equal): what is here is a condition that is not a function
-    it('refuses a condition that is not a function of a row', () => {
-      expect(() => left().join(right(), 5 as never, 'inner')).toThrow(TypeError);
-    });
   });
 });

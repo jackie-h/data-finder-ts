@@ -1,3 +1,5 @@
+import { parseDateParts, parseDateTimeParts } from './iso-dates';
+
 export enum ComparisonOperator {
   EQUAL = 'EQUAL',
   NOT_EQUAL = 'NOT_EQUAL',
@@ -244,6 +246,20 @@ export class DateTimeMicros extends Date {
   constructor(milliseconds: number, readonly microOfSecond: number) { super(milliseconds); }
 }
 
+/** A date written as text, `YYYY-MM-DD`, as the date (`parseDateParts` has Python's messages). */
+export function parseDate(text: string): DateOnly {
+  const { year, month, day } = parseDateParts(text);
+  const date = new DateOnly(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
+/** A datetime written as text, `YYYY-MM-DD HH:MM:SS`, as the datetime, and a date, `YYYY-MM-DD`, as the datetime at midnight. */
+export function parseDateTime(text: string): Date {
+  const { date, microOfSecond } = parseDateTimeParts(text);
+  return microOfSecond % 1000 === 0 ? date : new DateTimeMicros(date.getTime(), microOfSecond);
+}
+
 export class DateConstantOperation extends ConstantOperation {
   constructor(readonly value: Date) { super(); }
   comparisonOperand(): RelationalOperationElement { return this; }
@@ -464,10 +480,12 @@ export class BooleanAggregateOperation extends AggregateOperation {}
 /** An aggregate that gives a date. */
 export class DateAggregateOperation extends AggregateOperation {
   aggregateKind(): AggregateConstructor<DateAggregateOperation> { return DateAggregateOperation; }
+  fromText(text: string): unknown { return parseDate(text); }
 }
 /** An aggregate that gives a timestamp. */
 export class DateTimeAggregateOperation extends AggregateOperation {
   aggregateKind(): AggregateConstructor<DateTimeAggregateOperation> { return DateTimeAggregateOperation; }
+  fromText(text: string): unknown { return parseDateTime(text); }
 }
 
 export enum WindowFunction {
@@ -567,6 +585,9 @@ export class DateTruncOperation extends UnaryOperation implements Sortable {
     readonly displayName?: string,
   ) { super(element); }
 
+  /** Text compared with the first day of a period is read as a date. */
+  fromText(text: string): unknown { return parseDate(text); }
+
   /** Sort by this expression, earliest first. */
   ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
 
@@ -596,7 +617,11 @@ export class DateArithmeticOperation extends UnaryOperation implements Sortable 
     readonly unit: DatePart,
     readonly isAdd: boolean = true,
     readonly displayName?: string,
+    /** Whether it was moved from a datetime, so text compared with it is read as a datetime and not as a date. */
+    readonly holdsTime: boolean = false,
   ) { super(element); }
+
+  fromText(text: string): unknown { return this.holdsTime ? parseDateTime(text) : parseDate(text); }
 
   comparisonOperand(): RelationalOperationElement { return this; }
 }
@@ -1280,18 +1305,17 @@ export function valueKind(value: unknown): string | undefined {
   return undefined;
 }
 
-/** The two sides of a comparison are of one type. Text is a date where a date is written as text: `f.date().eq('2024-01-15')`. */
+/** The two sides of a comparison are of one type. Text compared with a date is read as one first (`fromText`). */
 export function checkComparable(mine: unknown, other: unknown): void {
   const a = valueKind(mine);
   const b = valueKind(other);
   if (a === undefined || b === undefined || a === b) return;
-  if (typeof other === 'string' && a === 'date or datetime') return;
   throw new TypeError(`A comparison needs the same type on each side, but one side is ${a} and the other is ${b}`);
 }
 
 /**
- * Each value of a list tested against is of the type tested, as in Python: a date or a datetime column takes dates, and refuses a text, though
- * a comparison with a single value takes one written as text (`checkComparable`).
+ * Each value of a list tested against is of the type tested, as in Python: text in the list of a date or a datetime column has been read as one
+ * (`fromText`) before this, so what is left of another type is refused.
  */
 export function checkListKinds(mine: unknown, values: readonly unknown[]): void {
   const a = valueKind(mine);
@@ -1368,6 +1392,7 @@ export abstract class Equatable<T> implements Typed<T> {
   _compared(operator: ComparisonOperator, other: unknown): ComparisonOperation {
     // a number is a whole number or a float in Python, and here it is a number: one compared with a floating-point aggregate is a float,
     // as `SUM(price) > 400.0` writes it, where an integer would be `> 400`
+    if (typeof other === 'string') other = this.fromText(other);
     checkComparable(this, other);
     return new ComparisonOperation(this.comparisonOperand(), operator, operandOf(other));
   }
@@ -1377,7 +1402,11 @@ export abstract class Equatable<T> implements Typed<T> {
   /** Filter to rows where this expression does not equal `other`. */
   ne(other: Operand<T>): ComparisonOperation { return this._compared(ComparisonOperator.NOT_EQUAL, other); }
 
-  private _constants(values: readonly unknown[]): ConstantOperation[] {
+  /** A value written as text, as the value this expression holds: the text as it is, unless it reads it (a date or a datetime). */
+  fromText(text: string): unknown { return text; }
+
+  private _constants(readFrom: readonly unknown[]): ConstantOperation[] {
+    const values = readFrom.map(v => (typeof v === 'string' ? this.fromText(v) : v));
     if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
     if (values.length === 0) throw new Error(EMPTY_LIST);
     checkListKinds(this, values);

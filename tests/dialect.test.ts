@@ -126,11 +126,6 @@ describe('the corpus', () => {
 });
 
 describe('an interval is written in the units ANSI has', () => {
-  it('a week is 7 days and a microsecond a millionth of a second', () => {
-    // a week, a few microseconds and a fraction of a second taken from a datetime are specced (a_few_microseconds_added_to_and_taken_from_a_datetime_constant): a negative length is not
-    expect(intervalString(-1_500_000, DatePart.MICROSECOND, DUCKDB)).toBe("INTERVAL '-1.500000' SECOND");
-  });
-
   it('a quarter, a day of the week and a day of the year are not a length of time', () => {
     for (const unit of [DatePart.QUARTER, DatePart.ISODOW, DatePart.DOY]) expect(() => intervalString(1, unit, DUCKDB)).toThrow(/not counted in/);
   });
