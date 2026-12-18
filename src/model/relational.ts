@@ -350,7 +350,8 @@ export class NotOperation extends UnaryOperation {
   isNotIn(values: readonly boolean[]): NotInOperation { return new NotInOperation(this, values.map(v => new BooleanConstantOperation(v))); }
 }
 
-export class ComparisonOperation extends BinaryOperation {
+export class ComparisonOperation extends BinaryOperation implements Typed<boolean> {
+  declare readonly valueType?: boolean;
   constructor(
     left: RelationalOperationElement,
     readonly operator: ComparisonOperator,
@@ -1261,6 +1262,44 @@ export function typeName(value: unknown): string {
   return 'value of another type';
 }
 
+/**
+ * What a value or an expression is, for a message and for a check that the two sides of a comparison are of one type: `number`, `text`,
+ * `boolean`, `date or datetime` or `duration`, or undefined when it is not known (which matches any other). A column says what it is by a
+ * `valueKind()` of its own.
+ */
+export function valueKind(value: unknown): string | undefined {
+  const own = (value as { valueKind?: unknown } | null)?.valueKind;
+  if (typeof own === 'function') return (own as () => string | undefined).call(value);
+  if (typeof value === 'boolean' || value instanceof BooleanConstantOperation) return 'boolean';
+  if (typeof value === 'number' || value instanceof Decimal || value instanceof NumericConstantOperation) return 'number';
+  const numberKind = (value as { numberKind?: unknown } | null)?.numberKind;
+  if (typeof numberKind === 'function') return numberKind.call(value) === 'unknown' ? undefined : 'number';
+  if (typeof value === 'string' || value instanceof StringConstantOperation || value instanceof ConcatOperation) return 'text';
+  if (value instanceof Date || value instanceof DateConstantOperation || value instanceof DateTimeConstantOperation) return 'date or datetime';
+  if (value instanceof Interval || value instanceof IntervalConstantOperation) return 'duration';
+  return undefined;
+}
+
+/** The two sides of a comparison are of one type. Text is a date where a date is written as text: `f.date().eq('2024-01-15')`. */
+export function checkComparable(mine: unknown, other: unknown): void {
+  const a = valueKind(mine);
+  const b = valueKind(other);
+  if (a === undefined || b === undefined || a === b) return;
+  if (typeof other === 'string' && a === 'date or datetime') return;
+  throw new TypeError(`A comparison needs the same type on each side, but one side is ${a} and the other is ${b}`);
+}
+
+/** Each value of a list tested against is of the type tested. */
+export function checkListKinds(mine: unknown, values: readonly unknown[]): void {
+  const a = valueKind(mine);
+  if (a === undefined) return;
+  for (const value of values) {
+    const b = valueKind(value);
+    if (b === undefined || a === b || (typeof value === 'string' && a === 'date or datetime')) continue;
+    throw new TypeError(`A list of values to test against must be of the type tested, but the value is ${a} and one in the list is ${b}`);
+  }
+}
+
 /** Names for a message: `"a", "b"`. */
 export function quoted(names: Iterable<string>): string {
   return [...names].map(name => `"${name}"`).join(', ');
@@ -1318,6 +1357,7 @@ export abstract class Equatable<T> implements Typed<T> {
   _compared(operator: ComparisonOperator, other: unknown): ComparisonOperation {
     // a number is a whole number or a float in Python, and here it is a number: one compared with a floating-point aggregate is a float,
     // as `SUM(price) > 400.0` writes it, where an integer would be `> 400`
+    checkComparable(this, other);
     return new ComparisonOperation(this.comparisonOperand(), operator, operandOf(other));
   }
 
@@ -1329,6 +1369,7 @@ export abstract class Equatable<T> implements Typed<T> {
   private _constants(values: readonly unknown[]): ConstantOperation[] {
     if (values.some(v => v === null || v === undefined)) throw new TypeError(MISSING_IN_LIST);
     if (values.length === 0) throw new Error(EMPTY_LIST);
+    checkListKinds(this, values);
     return values.map(valueOperand);
   }
 

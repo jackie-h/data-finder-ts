@@ -232,6 +232,9 @@ export function sqlConditionToString(op: RelationalOperationElement, d: SqlDiale
 
 const operand = (node: unknown, d: SqlDialect): string => toSqlString(node, d, true);
 
+/** A side of a comparison, or what a null check is of: a comparison there (a boolean column = a comparison) is in brackets, as `a = b > 2` is not read as `a = (b > 2)`. */
+const side = (node: unknown, d: SqlDialect): string => (node instanceof ComparisonOperation ? '(' + toSqlString(node, d) + ')' : operand(node, d));
+
 handle(NoOperation, () => '');
 handle(TableAliasColumn, (node, d) => node.tableAlias.name + '.' + d.columnName(node.column.name));
 
@@ -257,8 +260,8 @@ handle(LogicalOperation, (node, d) => {
   return left + LOGICAL_OPERATOR_STR[node.operator] + right;
 });
 handle(NotOperation, (node, d) => 'NOT (' + operand(node.element, d) + ')');
-handle(IsNotNullOperation, (node, d) => operand(node.element, d) + ' IS NOT NULL');
-handle(IsNullOperation, (node, d) => operand(node.element, d) + ' IS NULL');
+handle(IsNotNullOperation, (node, d) => side(node.element, d) + ' IS NOT NULL');
+handle(IsNullOperation, (node, d) => side(node.element, d) + ' IS NULL');
 
 function inString(node: InOperation | NotInOperation, d: SqlDialect): string {
   let element = operand(node.element, d);
@@ -273,7 +276,7 @@ handle(NotInOperation, inString);
 
 handle(ComparisonOperation, (node, d) => {
   if (node.operator === ComparisonOperator.MATCHES) return d.regexMatches(operand(node.left, d), operand(node.right, d));
-  let sql = operand(node.left, d) + COMPARISON_OPERATOR_STR[node.operator] + operand(node.right, d);
+  let sql = side(node.left, d) + COMPARISON_OPERATOR_STR[node.operator] + side(node.right, d);
   if ((node.operator === ComparisonOperator.LIKE || node.operator === ComparisonOperator.NOT_LIKE)
     && node.right instanceof StringConstantOperation
     && (node.right.value.includes(LIKE_ESCAPE) || node.right.value.includes('\\'))) {

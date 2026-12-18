@@ -48,12 +48,11 @@ describe('typed arithmetic', () => {
     expect(cost.dividedBy(cost)).toBeInstanceOf(DoubleArithmeticOperation);
   });
 
-  it('a number whose kind is not known gives arithmetic of no kind, which takes any comparison', () => {
+  it('a number whose kind is not known gives arithmetic of the kind of the column', () => {
     const n = Number('3') as number;
     const untyped = age.plus(n);
     expect(untyped).toBeInstanceOf(ArithmeticOperation);
     expect(untyped.gt(2)).toBeDefined();
-    expect(untyped.eq('x')).toBeDefined();
   });
 
   it('a constant has the comparisons, aggregates and arithmetic of its type', () => {
