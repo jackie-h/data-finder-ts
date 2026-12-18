@@ -88,6 +88,8 @@ export interface Expectation {
   unexpectedSql?: string;
   /** Why the expectation does not apply to the GraphQL backend; the GraphQL specs skip it. */
   skipGraphql?: string;
+  /** Why the rows do not apply to DuckDB (it has no materialized views); the SQL of PostgreSQL is still compared, as it needs no database. */
+  skipDuckdb?: string;
   /** Why the expectation does not apply to Spark; the Spark specs skip it. */
   skipSpark?: string;
   /** Why no finder query can ask this (the TPC-BiH cases the finders cannot express); the test is skipped. */
@@ -173,6 +175,10 @@ export async function runExpectation(
 ): Promise<void> {
   // a view is created by the runner and read back in the order of the spec: its SQL is each statement that creates it, one to a line
   if (result instanceof ViewDefinition) result = result.result().orderBy(...(expected.orderBy ?? []));
+  if (backend === 'duckdb' && expected.skipDuckdb !== undefined) {
+    expectPostgresSql(result, expected);
+    return;
+  }
   if (backend === 'duckdb') {
     expectSparkSql(result, expected);   // needs no Spark, so the specs that the Spark run skips are checked too
     expectPostgresSql(result, expected);   // and the SQL of PostgreSQL, which needs no database

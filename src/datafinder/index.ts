@@ -41,4 +41,4 @@ export {
   QueryTimeoutError,
 } from './runner';
 export { DatabricksConnect, type DatabricksConfig, DatabricksQueryError } from './databricks-runner';
-export { View, ViewDefinitionError } from '../model/view';
+export { View, ViewDefinitionError, Refresh } from '../model/view';

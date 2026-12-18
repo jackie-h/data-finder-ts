@@ -2,7 +2,7 @@ import { Attribute, Comparand } from './attribute';
 import { querySqlToString, viewSqlToString, viewStatements } from './sql-generator';
 import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, taken, withClauses } from './sql-query-builder';
 import { BooleanAttribute, typedAttribute } from './typed-attributes';
-import { View, ViewDefinitionError } from '../model/view';
+import { Refresh, View, ViewDefinitionError } from '../model/view';
 import { AsOf, MilestonedTable, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { DialectName, SqlDialect } from './dialect';
 import {
@@ -708,7 +708,16 @@ export class FinderResult {
 export class ViewDefinition extends View {
   /** `CREATE OR REPLACE VIEW` DDL, in Postgres or transpiled to `dialect` (e.g. 'databricks'). */
   toSql(dialect: DialectName | SqlDialect = 'postgres'): string {
+    if (this.refresh !== undefined) throw new Error("A materialized view is written for a backend: use the runner's statements (`result().toSql(dialect)`)");
     return viewSqlToString(this, dialect);
+  }
+
+  /**
+   * The same view as a materialized view, whose rows are stored and refreshed as `refresh` says (on request, by default). A backend that has no
+   * materialized views, or none refreshed so, refuses it when the DDL is written.
+   */
+  materialized(refresh: Refresh = Refresh.manual()): ViewDefinition {
+    return new ViewDefinition(this.name, this.schema, this.table, this.projection, this.filter, [...this.declaredGroupBy], refresh);
   }
 
   /** The view's rows, read by creating it on the registered runner's backend. */

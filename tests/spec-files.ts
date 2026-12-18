@@ -124,6 +124,7 @@ export function specExpectation(suite: string, group: string, name: string, extr
   if (spec.sql_contains?.duckdb !== undefined) expected.sqlContains = spec.sql_contains.duckdb;
   if (spec.sql_not_contains?.duckdb !== undefined) expected.unexpectedSql = spec.sql_not_contains.duckdb;
   if (spec.skip?.graphql !== undefined) expected.skipGraphql = spec.skip.graphql;
+  if (spec.skip?.duckdb !== undefined) expected.skipDuckdb = spec.skip.duckdb;
   if (spec.skip?.spark !== undefined) expected.skipSpark = spec.skip.spark;
   if (spec.order_by !== undefined) expected.orderBy = spec.order_by;
   if (spec.approximate === true) expected.approximate = true;

@@ -13,7 +13,7 @@ import {
 import {
   BiTemporalColumns, BusinessDateAndProcessingTemporalColumns, MilestonedTable, ProcessingTemporalColumns, SingleBusinessDateColumn,
 } from '../src/model/milestoning';
-import { View, ViewDefinitionError } from '../src/model/view';
+import { Refresh, View, ViewDefinitionError } from '../src/model/view';
 import { toSql, viewSqlToString, querySqlToString } from '../src/datafinder/sql-generator';
 import { buildAsOfJoinCondition, checkViewJoins, buildQuerySpecification } from '../src/datafinder/sql-query-builder';
 import {
@@ -187,6 +187,46 @@ describe('toView', () => {
     expect(view.toSql().startsWith('CREATE OR REPLACE VIEW reporting.v AS SELECT ')).toBe(true);
     expect(view.toSql('databricks')).toContain('`symbol`');
     expect(view.result()).toBeInstanceOf(ViewResult);
+  });
+
+  // a materialized view of the finance trades, written for PostgreSQL, is specced (a_materialized_view_is_read_like_a_view): what is left is what a
+  // backend refuses, and the schedules of Databricks, which has no live runner
+  describe('a materialized view', () => {
+    const materialized = (refresh?: Refresh) => query([symbol()]).toView('v', 'reporting').materialized(refresh).result();
+
+    it('is refused by a backend that has none, and is not written without one', () => {
+      expect(() => materialized().toSql('duckdb')).toThrow('This backend does not support materialized views');
+      expect(() => query([symbol()]).toView('v', 'reporting').materialized().toSql()).toThrow(/written for a backend/);
+    });
+
+    it('is refused a refresh the backend has not', () => {
+      expect(() => materialized(Refresh.every({ hours: 1 })).toSql('postgres')).toThrow('does not support a materialized view that is refreshed on a schedule');
+      expect(() => materialized(Refresh.onCommit()).toSql('databricks')).toThrow('refreshed when a transaction commits');
+    });
+
+    it.each([
+      [Refresh.manual(), ' AS '],
+      [Refresh.every({ hours: 1 }), ' SCHEDULE EVERY 1 HOUR AS '],
+      [Refresh.every({ days: 2 }), ' SCHEDULE EVERY 2 DAYS AS '],
+      [Refresh.onCron('0 0 * * * ?', 'UTC'), " SCHEDULE CRON '0 0 * * * ?' AT TIME ZONE 'UTC' AS "],
+      [Refresh.onUpdate(), ' TRIGGER ON UPDATE AS '],
+      [Refresh.onUpdate(3_600_000), ' TRIGGER ON UPDATE AT MOST EVERY INTERVAL 1 HOUR AS '],
+    ])('is written for Databricks with its schedule (%#)', (refresh, clause) => {
+      expect(materialized(refresh).toSql('databricks')).toContain(`CREATE OR REPLACE MATERIALIZED VIEW \`reporting\`.\`v\`${clause}SELECT`);
+    });
+
+    it('has a schedule Databricks allows', () => {
+      expect(() => materialized(Refresh.every({ hours: 73 })).toSql('databricks')).toThrow('at most 72 hours, but 73 was given');
+    });
+
+    it('has a refresh that is checked when it is made', () => {
+      expect(() => Refresh.every({})).toThrow('one of them, but 0 were given');
+      expect(() => Refresh.every({ hours: 1, days: 1 })).toThrow('but 2 were given');
+      expect(() => Refresh.every({ hours: 0 })).toThrow('every one or more hours, but 0 was given');
+      expect(() => Refresh.onCron('0 0 *', 'UTC')).toThrow('six fields');
+      expect(() => Refresh.onCron('0 0 * * * ?', ' ')).toThrow('needs a time zone');
+      expect(() => Refresh.onUpdate(30_000)).toThrow('at most every minute or longer');
+    });
   });
 
 
