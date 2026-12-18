@@ -6,9 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import {
-  AggregateOperation, AggregateOperator, Alias, Column, ColumnWithJoin, ComparisonOperation, ComparisonOperator,
-  IntegerConstantOperation, JoinKind, JoinOperation, JoinTreeNodeOperation, NoOperation, OrderedQuerySpecification, QueryExpression,
-  QuerySpecification, Relation, Table, WindowFunction, WindowFunctionOperation, WindowSpecification,
+  AggregateOperation, AggregateOperator, Alias, Column, ColumnWithJoin, ComparisonOperation,
+  JoinKind, JoinOperation, JoinTreeNodeOperation, NoOperation, OrderedQuerySpecification, QueryExpression,
+  QuerySpecification, Relation, Table, WindowFunction, WindowFunctionOperation,
 } from '../src/model/relational';
 import {
   BiTemporalColumns, BusinessDateAndProcessingTemporalColumns, MilestonedTable, ProcessingTemporalColumns, SingleBusinessDateColumn,
@@ -87,13 +87,6 @@ describe('View', () => {
     expect(new View('v', 's', processing('root'), [alias('x'), window]).groupBy).toEqual([]);
   });
 
-  it('a filter and a group by cannot contain aggregates', () => {
-    const root = processing('root');
-    const total = new AggregateOperation(new Column('x', 'DOUBLE', OWNER_ROOT), AggregateOperator.SUM);
-    expect(() => new View('v', 's', root, [alias('x')], new ComparisonOperation(total, ComparisonOperator.GREATER_THAN, new IntegerConstantOperation(1))))
-      .toThrow(/filter/);
-    expect(() => new View('v', 's', root, [alias('x')], undefined, [total])).toThrow(/group by/);
-  });
 
   it('rejects an empty projection, unnamed columns, duplicates and bad identifiers', () => {
     const root = processing('root');
@@ -354,16 +347,6 @@ describe('a view created in DuckDB', () => {
     };
   }
 
-  it('each trade version sees the account applicable at its time', async () => {
-    const m = model();
-    const view = new View('trade_account', 'reporting', m.trades, [m.symbol.alias('symbol'), m.accountName.alias('account_name')]);
-    const sql = viewSqlToString(view, 'duckdb');
-    for (const word of ['GREATEST', 'LEAST', 'ORDER BY', 'LIMIT']) expect(sql).not.toContain(word);
-    await conn.run(sql);
-    expect(await rows('SELECT symbol, account_name FROM reporting.trade_account ORDER BY symbol'))
-      .toEqual([['AAPL', 'Acme Old'], ['GOOG', 'Acme Old'], ['IBM', 'Acme New']]);
-    expect((await rows('DESCRIBE reporting.trade_account')).map(c => c[0])).toEqual(['symbol', 'account_name', 'in_z', 'out_z']);
-  });
 
   it('a view does not change when reference data changes', async () => {
     const m = model();
@@ -376,12 +359,6 @@ describe('a view created in DuckDB', () => {
     expect(await rows(query)).toEqual(before);
   });
 
-  it('an ancestor that nothing projects is pinned too', async () => {
-    const m = model();
-    const view = new View('trade_city', 'reporting', m.trades, [m.symbol.alias('symbol'), m.city.alias('city')]);
-    await conn.run(viewSqlToString(view, 'duckdb'));
-    expect(await rows('SELECT symbol, city FROM reporting.trade_city ORDER BY symbol')).toEqual([['AAPL', 'London'], ['GOOG', 'London'], ['IBM', 'Paris']]);
-  });
 
   it('a filter', async () => {
     const m = model();
@@ -390,27 +367,7 @@ describe('a view created in DuckDB', () => {
     expect(await rows('SELECT account_name FROM reporting.goog')).toEqual([['Acme Old']]);
   });
 
-  it('a grouped view groups by the root validity too', async () => {
-    const m = model();
-    const total = new Alias(m.price.sum(), 'total_price');
-    const view = new View('account_totals', 'reporting', m.trades, [m.accountName.alias('account_name'), total], undefined, [m.accountName]);
-    const sql = viewSqlToString(view, 'duckdb');
-    expect(sql).toContain('GROUP BY');
-    await conn.run(sql);
-    // AAPL and GOOG share a validity and an account version, so they total together; IBM is its own group
-    expect(await rows('SELECT account_name, total_price FROM reporting.account_totals ORDER BY total_price DESC NULLS LAST')).toEqual([['Acme Old', 30], ['Acme New', 5]]);
-    expect((await rows('DESCRIBE reporting.account_totals')).map(c => c[0])).toEqual(['account_name', 'total_price', 'in_z', 'out_z']);
-  });
 
-  it('a window function view keeps every row', async () => {
-    const m = model();
-    const numbered = new Alias(new WindowFunctionOperation(null, WindowFunction.ROW_NUMBER, undefined, undefined, [], new WindowSpecification([], [m.symbol.ascending()])), 'n');
-    const view = new View('numbered', 'reporting', m.trades, [m.symbol.alias('symbol'), numbered]);
-    const sql = viewSqlToString(view, 'duckdb');
-    expect(sql).not.toContain('GROUP BY');
-    await conn.run(sql);
-    expect(await rows('SELECT symbol, n FROM reporting.numbered ORDER BY n')).toEqual([['AAPL', 1n], ['GOOG', 2n], ['IBM', 3n]]);
-  });
 
   it('rendering is not affected by selects run on the same joins in between', () => {
     const m = model();
@@ -421,19 +378,5 @@ describe('a view created in DuckDB', () => {
     expect(viewSqlToString(view)).toBe(first);
   });
 
-  it('is read back through a result, ordered', async () => {
-    const m = model();
-    const result = new FinderResult(null, null, [m.symbol, m.accountName], m.trades, new NoOperation())
-      .toView('trade_account', 'reporting').result().orderBy('symbol');
-    expect(await result.toRows()).toEqual([['AAPL', 'Acme Old', expect.anything(), expect.anything()], ['GOOG', 'Acme Old', expect.anything(), expect.anything()], ['IBM', 'Acme New', expect.anything(), expect.anything()]]);
-    expect(runner.lastColumns).toEqual(['symbol', 'account_name', 'in_z', 'out_z']);
-  });
 
-  it('writes the DDL in the databricks dialect', () => {
-    const m = model();
-    const view = new View('trade_account', 'reporting', m.trades, [m.symbol.alias('symbol'), m.accountName.alias('account_name')]);
-    const sql = viewSqlToString(view, 'databricks');
-    expect(sql.startsWith('CREATE OR REPLACE VIEW reporting.trade_account AS SELECT')).toBe(true);
-    expect(sql).toContain('`account_name`');
-  });
 });

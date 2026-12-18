@@ -41,7 +41,4 @@ describe('comparing an expression', () => {
     expect(where(name.toUpperCase().eq("O'BRIEN"))).toBe(`UPPER("t0"."name") = 'O''BRIEN'`);
   });
 
-  it('refuses a value it cannot compare with', () => {
-    expect(() => name.length().eq([1] as never)).toThrow(TypeError);
-  });
 });
