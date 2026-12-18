@@ -191,12 +191,9 @@ describe('toView', () => {
 
 
 
-  it.each([
-    [new Date('2024-01-01'), null, null],
-    [null, new Date('2024-01-01'), null],
-    [null, null, new Date('2024-01-01')],
-  ])('a query with dates cannot become a view (%s, %s, %s)', (businessDate, processingDatetime, businessDateTo) => {
-    const result = new FinderResult(businessDate, processingDatetime, [symbol()], processing('vt.trades'), new NoOperation(), businessDateTo);
+  // a business date and a processing time are specced (a_view_with_a_business_date, a_view_with_a_processing_time)
+  it('a query with a business date to cannot become a view', () => {
+    const result = new FinderResult(null, null, [symbol()], processing('vt.trades'), new NoOperation(), new Date('2024-01-01'));
     expect(() => result.toView('v', 'reporting')).toThrow(/no dates/);
   });
 
