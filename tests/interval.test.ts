@@ -1,12 +1,11 @@
 /** The time between two timestamps is an interval, not a number: compared with an Interval, with a min and a max, and no arithmetic. */
 import { describe, it, expect } from 'vitest';
 import { TradeFinder } from './generated_examples/finance/TradeFinder';
-import { constant, when, IntervalAttribute } from '../src/datafinder';
+import { constant, IntervalAttribute } from '../src/datafinder';
 import { Interval, IntervalConstantOperation, IntervalOperation, NoOperation, Table, Column } from '../src/model/relational';
 import { toSql } from '../src/datafinder/sql-generator';
 
 const f = new TradeFinder();
-const AT = '2023-12-01 12:00:00';
 const length = () => f.validTo().minus(f.validFrom());
 
 describe('Interval', () => {
@@ -22,19 +21,12 @@ describe('the SQL', () => {
 
 
 
-  it('is a constant, and a branch of when()', () => {
+  // an interval in a when, sorted and of a fraction of a second are specced (an_interval_in_a_when, sorted_by_an_interval, ...): the type is here
+  it('is a constant', () => {
     expect(constant(Interval.hours(1))).toBeInstanceOf(IntervalConstantOperation);
-    const sql = f.findAll(null, AT, [when(length().gt(Interval.days(1))).then(Interval.days(1)).otherwise(Interval.hours(1)).alias('capped')]).toSql('duckdb');
-    expect(sql).toContain("THEN INTERVAL '86400' SECOND ELSE INTERVAL '3600' SECOND");
   });
 
-  it('writes a fraction of a second', () => {
-    expect(f.findAll(null, AT, [f.symbol()], length().lt(Interval.milliseconds(1500))).toSql('duckdb')).toContain("INTERVAL '1.5' SECOND");
-  });
 
-  it('is sorted', () => {
-    expect(f.findAll(null, AT, [f.symbol()]).orderBy(length().descending()).toSql('duckdb')).toContain('ORDER BY t0.out_z - t0.in_z DESC');
-  });
 });
 
 describe('its type', () => {
