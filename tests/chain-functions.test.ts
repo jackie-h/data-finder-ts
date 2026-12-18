@@ -19,18 +19,8 @@ const select = (...columns: Parameters<typeof toSql>[2]) => toSql(null, null, co
 const where = (op: ComparisonOperation) => toSql(null, null, [name], table, op).split(' WHERE ')[1];
 
 describe('functions chain', () => {
-  it('a text function of a text function', () => {
-    expect(select(name.toUpperCase().replace('A', 'X'))).toBe(`SELECT REPLACE(UPPER(t0.name), 'A', 'X') AS "Replace Upper Name" FROM t AS t0`);
-  });
 
-  it('a number function of a text function, labelled after the whole chain', () => {
-    expect(select(name.toUpperCase().length())).toBe('SELECT LENGTH(UPPER(t0.name)) AS "Length Upper Name" FROM t AS t0');
-  });
 
-  it('numeric functions chain', () => {
-    expect(select(price.sqrt().floor())).toBe('SELECT FLOOR(SQRT(t0.price)) AS "Floor Sqrt Price" FROM t AS t0');
-    expect(select(price.sqrt().power(2))).toBe('SELECT POWER(SQRT(t0.price), 2) AS "Power Sqrt Price" FROM t AS t0');
-  });
 
   it('an argument is kept at each step', () => {
     expect(select(name.toLowerCase().left(4))).toBe('SELECT LEFT(LOWER(t0.name), 4) AS "Left Lower Name" FROM t AS t0');

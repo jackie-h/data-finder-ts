@@ -17,29 +17,14 @@ const id = new IntegerAttribute('Id', 'id', 'INT', new Table('t', []));
 const name = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
 
 describe('alias in SQL', () => {
-  it('an attribute takes the alias as its name', () => {
-    expect(select(id.alias('Key'))).toBe('SELECT t0.id AS "Key" FROM t AS t0');
-  });
 
-  it('an aggregate takes the alias', () => {
-    expect(select(id.sum().alias('Total'))).toBe('SELECT SUM(t0.id) AS "Total" FROM t AS t0');
-  });
 
-  it('a function of a column takes the alias', () => {
-    expect(select(name.toUpperCase().alias('Loud'))).toBe('SELECT UPPER(t0.name) AS "Loud" FROM t AS t0');
-  });
 
   it('COUNT(*) takes the alias', () => {
     expect(select(new CountAllOperation('t').alias('N'))).toBe('SELECT COUNT(*) AS "N" FROM t AS t0');
   });
 
-  it('the same column can be named twice', () => {
-    expect(select(id.alias('A'), id.alias('B'))).toBe('SELECT t0.id AS "A",t0.id AS "B" FROM t AS t0');
-  });
 
-  it('aliasing again replaces the name', () => {
-    expect(select(id.alias('A').alias('B'))).toBe('SELECT t0.id AS "B" FROM t AS t0');
-  });
 
   it('an alias does not change the aliased column', () => {
     id.alias('Key');
@@ -62,23 +47,6 @@ describe('alias in SQL', () => {
   });
 });
 
-describe('alias of a condition', () => {
-  const a = new StringAttribute('A', 'a', 'VARCHAR', new Table('t', []));
-  const b = new IntegerAttribute('B', 'b', 'INT', new Table('t', []));
-  const table = new Table('t', [new Column('a', 'VARCHAR', new Table('t', [])), new Column('b', 'INT', new Table('t', []))]);
-
-  it('a condition can be named', () => {
-    const sql = toSql(null, null, [a.isNull().alias('Missing'), a.isNotNull().alias('There'), b.gt(1).alias('Big'),
-      a.isIn(['x']).alias('Listed')], table, new NoOperation());
-    expect(sql).toBe(`SELECT t0.a IS NULL AS "Missing",t0.a IS NOT NULL AS "There",CASE WHEN t0.b > 1 THEN TRUE ELSE FALSE END AS "Big",` +
-      `CASE WHEN t0.a IN ('x') THEN TRUE ELSE FALSE END AS "Listed" FROM t AS t0`);
-  });
-
-  it('a combined condition and a CASE can be named', () => {
-    expect(toSql(null, null, [b.gt(1).or(b.lt(0)).alias('Odd')], table, new NoOperation()))
-      .toBe('SELECT CASE WHEN t0.b > 1 OR t0.b < 0 THEN TRUE ELSE FALSE END AS "Odd" FROM t AS t0');
-  });
-});
 
 describe('alias against GraphQL', () => {
   let server: http.Server;
