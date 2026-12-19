@@ -30,7 +30,15 @@ export const DATABRICKS: SqlDialect = {
   identifier: name => name,
   intervalLiteral: (amount, unit) => `INTERVAL '${amount}' ${unit}`,
   substring: (element, start, length) => `SUBSTRING(${element}, ${start}${length === undefined ? '' : `, ${length}`})`,
-  createView: (name, select) => [`CREATE OR REPLACE VIEW ${name} AS ${select}`],
+  // Spark has no COMMENT ON COLUMN for a view: the comments are in the column list of the CREATE, which then names each column
+  createView: (name, select, columns = [], comments = new Map()) => {
+    const listed = comments.size === 0 ? '' : ` (${columns.map(c => '`' + c + '`' + (comments.has(c) ? ` COMMENT ${databricksLiteral(comments.get(c)!)}` : '')).join(', ')})`;
+    return [`CREATE OR REPLACE VIEW ${name}${listed} AS ${select}`];
+  },
+  // a column of a materialized view is commented with ALTER
+  commentStatements: (name, comments, materialized) => (materialized
+    ? [...comments].map(([column, text]) => `ALTER MATERIALIZED VIEW ${name} ALTER COLUMN \`${column}\` COMMENT ${databricksLiteral(text)}`)
+    : []),
   refreshKinds: ['manual', 'every', 'cron', 'on_update'],
   createMaterializedView: (name, select, refresh) => {
     let schedule = '';

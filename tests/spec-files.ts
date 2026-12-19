@@ -92,6 +92,8 @@ interface SpecJson {
   skip?: Record<string, string>;
   approximate?: boolean;
   order_by?: string[];
+  /** For a view: its columns are commented with the descriptions of their properties. */
+  comments?: boolean;
 }
 
 /** The expectation of the spec `<suite>/<group>/<name>`, from its files, and `extra` (what the port adds, such as a `skip` for a feature it lacks). */
@@ -126,6 +128,7 @@ export function specExpectation(suite: string, group: string, name: string, extr
   if (spec.skip?.graphql !== undefined) expected.skipGraphql = spec.skip.graphql;
   if (spec.skip?.duckdb !== undefined) expected.skipDuckdb = spec.skip.duckdb;
   if (spec.skip?.spark !== undefined) expected.skipSpark = spec.skip.spark;
+  if (spec.comments === true) expected.comments = true;
   if (spec.order_by !== undefined) expected.orderBy = spec.order_by;
   if (spec.approximate === true) expected.approximate = true;
   return { ...expected, ...extra };

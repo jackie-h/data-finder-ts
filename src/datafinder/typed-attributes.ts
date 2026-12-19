@@ -95,7 +95,8 @@ export class StringAttribute extends Attribute {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new StringConstantOperation(String(value));
@@ -155,7 +156,8 @@ export abstract class NumericAttribute<A extends AggregateOperation = AggregateO
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   /** Sum of all values in the group. */
   sum(): A {
@@ -214,7 +216,8 @@ export class DoubleAttribute extends NumericAttribute<DoubleAggregateOperation> 
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return valueOperand(Number(value));
@@ -272,7 +275,8 @@ export class DecimalAttribute extends NumericAttribute<DecimalAggregateOperation
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new DecimalConstantOperation(value instanceof Decimal ? value : Number(value));
@@ -330,7 +334,8 @@ export class IntegerAttribute extends NumericAttribute<IntegerAggregateOperation
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new IntegerConstantOperation(Number(value));
@@ -397,7 +402,8 @@ export class BooleanAttribute extends Attribute implements ReadsAsCondition {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new BooleanConstantOperation(Boolean(value));
@@ -461,7 +467,8 @@ export class DateAttribute extends Attribute {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new DateConstantOperation(dateValue(value as Date | string));
@@ -515,7 +522,8 @@ export class DateTimeAttribute extends Attribute {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   // a date in the list of a timestamp is a timestamp (at midnight), as Python writes it: a comparison keeps the date, but an IN list is of one type
   protected toConstant(value: AttributeValue): ConstantOperation {
@@ -567,7 +575,8 @@ export class IntervalAttribute extends Attribute {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
-  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional); }
+    description?: string,
+  ) { super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description); }
 
   protected toConstant(value: AttributeValue): ConstantOperation {
     return new IntervalConstantOperation(value as Interval);
@@ -622,8 +631,9 @@ export class VectorAttribute extends Attribute {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
+    description?: string,
   ) {
-    super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional);
+    super(displayName, columnName, columnDbType, owner, parent, embedded, nullable, optional, description);
     const size = columnDbType.includes('(') ? columnDbType.slice(columnDbType.indexOf('(') + 1, columnDbType.indexOf(')')) : '';
     this._dimension = /^\d+$/.test(size) ? Number(size) : undefined;
   }

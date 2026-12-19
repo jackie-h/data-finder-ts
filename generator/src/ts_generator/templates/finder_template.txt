@@ -55,7 +55,7 @@ import { {{query_constants | join(', ')}} } from './{{queries_module}}';
 function embeddedFor_{{to_ts_name(rpm.property)}}(incoming: EmbeddedAttributes | undefined, parent: JoinTreeNodeOperation | undefined, relationName: string): EmbeddedAttributes {
   const result: EmbeddedAttributes = {};
 {% for dotted, leaf_prop, col in flatten_embedded(rpm.target) %}
-  result['{{dotted}}'] = new {{leaf_prop.type.name}}Attribute(titleCase(relationName) + ' {{display_name(leaf_prop)}}', '{{col.name}}', '{{col.type}}', {{owner_code(col.table)}}, parent, undefined, {{ 'true' if col.nullable else 'false' }}, {{ 'true' if embedded_optional(rpm.target)[dotted] else 'false' }});
+  result['{{dotted}}'] = new {{leaf_prop.type.name}}Attribute(titleCase(relationName) + ' {{display_name(leaf_prop)}}', '{{col.name}}', '{{col.type}}', {{owner_code(col.table)}}, parent, undefined, {{ 'true' if col.nullable else 'false' }}, {{ 'true' if embedded_optional(rpm.target)[dotted] else 'false' }}, {{ description_code(leaf_prop) }});
 {% endfor %}
   const forwarded = embeddedUnder(incoming, '{{rpm.property.id}}.');
   if (forwarded) Object.assign(result, forwarded);
@@ -92,7 +92,7 @@ export class {{ec.name}} {
   constructor(parent?: JoinTreeNodeOperation, prefix: string = '') {
     this._parent = parent;
 {% for prop, col in ec.columns %}
-    this._{{to_ts_name(prop)}} = new {{prop.type.name}}Attribute((prefix + ' {{ec.label}} {{display_name(prop)}}').trim(), '{{col.name}}', '{{col.type}}', {{owner_code(col.table)}}, parent, undefined, {{ 'true' if col.nullable else 'false' }}, {{ 'true' if ec.optional or prop.multiplicity.lower == 0 else 'false' }});
+    this._{{to_ts_name(prop)}} = new {{prop.type.name}}Attribute((prefix + ' {{ec.label}} {{display_name(prop)}}').trim(), '{{col.name}}', '{{col.type}}', {{owner_code(col.table)}}, parent, undefined, {{ 'true' if col.nullable else 'false' }}, {{ 'true' if ec.optional or prop.multiplicity.lower == 0 else 'false' }}, {{ description_code(prop) }});
 {% endfor %}
 {% for prop, child in ec.children %}
     this._{{to_ts_name(prop)}} = new {{child}}(parent, prefix);
@@ -220,7 +220,7 @@ export class {{rcm.clazz.name}}RelatedFinder extends {{rcm.clazz.name}}RelatedFi
     this._rebuild = () => new {{rcm.clazz.name}}RelatedFinder(relationName, source, target, many, optional, parentJoin, embedded, filter, dates, condition, conditionReverse);
 {% for rpm in rcm.property_mappings %}
 {% if is_primitive(rpm.property) %}
-    this._{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}Attribute(displayPrefix(relationName, parentJoin) + ' {{display_name(rpm.property)}}', '{{rpm.target.name}}', '{{rpm.target.type}}', {{owner_code(rpm.target.table)}}, this._node, embedded?.['{{rpm.property.id}}'], {{ 'true' if rpm.target.nullable else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }});
+    this._{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}Attribute(displayPrefix(relationName, parentJoin) + ' {{display_name(rpm.property)}}', '{{rpm.target.name}}', '{{rpm.target.type}}', {{owner_code(rpm.target.table)}}, this._node, embedded?.['{{rpm.property.id}}'], {{ 'true' if rpm.target.nullable else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }}, {{ description_code(rpm.property) }});
 {% elif rpm.property.type.name != rcm.clazz.name %}
     this._{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}RelatedFinder('{{rpm.property.name}}', new Column('{{rpm.target.lhs.name}}', '{{rpm.target.lhs.type}}', {{owner_code(rpm.target.lhs.table)}}{% if rpm.target.lhs.primary_key %}, true{% endif %}), new Column('{{rpm.target.rhs.name}}', '{{rpm.target.rhs.type}}', {{owner_code(rpm.target.rhs.table)}}{% if rpm.target.rhs.primary_key %}, true{% endif %}), {{ 'true' if rpm.property.multiplicity.is_many() else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }}, {{ parent_expr(rpm.target, 'this._node') }}, {% if flatten_embedded(rpm.target) %}embeddedFor_{{to_ts_name(rpm.property)}}(embedded, this._node, '{{rpm.property.name}}'){% else %}embeddedUnder(embedded, '{{rpm.property.id}}.'){% endif %}{{ condition_args(rpm.target, 7) }});
 {% endif %}
@@ -358,7 +358,7 @@ export class {{rcm.clazz.name}}Finder extends {{rcm.clazz.name}}FinderBase {
 
 {% for rpm in rcm.property_mappings %}
 {% if is_primitive(rpm.property) %}
-  private static readonly _{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}Attribute('{{display_name(rpm.property)}}', '{{rpm.target.name}}', '{{rpm.target.type}}', {{owner_code(rpm.target.table)}}, undefined, undefined, {{ 'true' if rpm.target.nullable else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }});
+  private static readonly _{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}Attribute('{{display_name(rpm.property)}}', '{{rpm.target.name}}', '{{rpm.target.type}}', {{owner_code(rpm.target.table)}}, undefined, undefined, {{ 'true' if rpm.target.nullable else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }}, {{ description_code(rpm.property) }});
 {% elif rpm.property.type.name != rcm.clazz.name %}
   private static readonly _{{to_ts_name(rpm.property)}} = new {{rpm.property.type.name}}RelatedFinder('{{rpm.property.name}}', new Column('{{rpm.target.lhs.name}}', '{{rpm.target.lhs.type}}', {{owner_code(rpm.target.lhs.table)}}{% if rpm.target.lhs.primary_key %}, true{% endif %}), new Column('{{rpm.target.rhs.name}}', '{{rpm.target.rhs.type}}', {{owner_code(rpm.target.rhs.table)}}{% if rpm.target.rhs.primary_key %}, true{% endif %}), {{ 'true' if rpm.property.multiplicity.is_many() else 'false' }}, {{ 'true' if rpm.property.multiplicity.lower == 0 else 'false' }}, {{ parent_expr(rpm.target, 'undefined') }}{% if flatten_embedded(rpm.target) %}, embeddedFor_{{to_ts_name(rpm.property)}}(undefined, undefined, '{{rpm.property.name}}'){% else %}, undefined{% endif %}{{ condition_args(rpm.target, 7) }});
 {% endif %}

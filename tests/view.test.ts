@@ -189,6 +189,37 @@ describe('toView', () => {
     expect(view.result()).toBeInstanceOf(ViewResult);
   });
 
+  // the comments of the columns of a view are specced (a_view_comments_its_columns_with_the_descriptions_of_their_properties, the_description_of_an_alias_replaces_that_of_its_property):
+  // what is left is a materialized view's, a quote in a description, an alias that keeps its description, and the columns that have none
+  describe('column comments', () => {
+    const described = () => new StringAttribute('Symbol', 'sym', 'VARCHAR', OWNER_TRADES, undefined, undefined, true, false, "The trader's symbol");
+    const statements = (view: ViewDefinition, dialect: 'postgres' | 'databricks') => view.result(true).toSql(dialect).split('\n');
+
+    it('are written after the create, with a quote doubled, or in the column list of Databricks with a backslash', () => {
+      const view = query([described()], new NoOperation(), OWNER_TRADES).toView('v', 'reporting');
+      expect(statements(view, 'postgres').pop()).toBe(`COMMENT ON COLUMN "reporting"."v"."symbol" IS 'The trader''s symbol'`);
+      expect(statements(view, 'databricks').pop()).toContain("(`symbol` COMMENT 'The trader\\'s symbol') AS SELECT");
+    });
+
+    it('are those of a materialized view too', () => {
+      const view = query([described()], new NoOperation(), OWNER_TRADES).toView('v', 'reporting').materialized();
+      expect(statements(view, 'postgres').pop()).toContain('COMMENT ON COLUMN "reporting"."v"."symbol"');
+      expect(statements(view, 'databricks').pop()).toBe("ALTER MATERIALIZED VIEW `reporting`.`v` ALTER COLUMN `symbol` COMMENT 'The trader\\'s symbol'");
+    });
+
+    it('are not written unless asked for, nor for a column with no description', () => {
+      const view = query([symbol()]).toView('v', 'reporting');
+      expect(view.result().toSql('postgres')).not.toContain('COMMENT');
+      expect(view.result(true).toSql('postgres')).not.toContain('COMMENT');
+    });
+
+    it('stay with an alias that is named again, unless it is given another', () => {
+      const once = described().alias('a', 'first');
+      expect(once.alias('b').description).toBe('first');
+      expect(once.alias('b', 'second').description).toBe('second');
+    });
+  });
+
   // a materialized view of the finance trades, written for PostgreSQL, is specced (a_materialized_view_is_read_like_a_view): what is left is what a
   // backend refuses, and the schedules of Databricks, which has no live runner
   describe('a materialized view', () => {

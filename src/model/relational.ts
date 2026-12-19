@@ -122,7 +122,7 @@ export abstract class RelationalOperationElement {}
  * `f.price().sum().alias('Total')`. The name is held by an `Alias` that wraps the column.
  */
 export interface Aliasable {
-  alias(name: string): Alias;
+  alias(name: string, description?: string): Alias;
 }
 
 /** Something the result can be ordered by: `f.id().count().ascending()`. */
@@ -149,7 +149,7 @@ export function conditionOf<T extends RelationalOperationElement>(condition: T |
 
 export abstract class Operation extends RelationalOperationElement implements Aliasable {
   /** Name this column in the result: `f.price().sum().alias('Total')`, `f.age().gt(30).alias('Adult')`. */
-  alias(name: string): Alias { return new Alias(this, name); }
+  alias(name: string, description?: string): Alias { return new Alias(this, name, description); }
 
   and(other: RelationalOperationElement | ReadsAsCondition): Operation {
     return new LogicalOperation(this, LogicalOperator.AND, conditionOf(other));
@@ -180,7 +180,7 @@ export class NoOperation extends Operation {
 
 export abstract class ConstantOperation extends RelationalOperationElement implements Aliasable, Sortable {
   /** Name this column in the result. */
-  alias(name: string): Alias { return new Alias(this, name); }
+  alias(name: string, description?: string): Alias { return new Alias(this, name, description); }
 
   /** Sort by this expression, smallest first. */
   ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
@@ -659,6 +659,8 @@ export class Column extends RelationalOperationElement {
     owner?: Relation,
     readonly primaryKey: boolean = false,
     nullable: boolean = true,
+    /** What the column is documented as: the COMMENT of a view's column (Python's `description`). */
+    readonly description?: string,
   ) {
     super();
     if (typeof owner === 'string') {
@@ -842,7 +844,7 @@ export class TableAlias extends NamedRelation {
       for (const column of own) column.owner = this;
     } else {
       this._columns = relation instanceof Table
-        ? relation.columns.map(c => new Column(c.name, c.type, this, c.primaryKey, c.nullable))
+        ? relation.columns.map(c => new Column(c.name, c.type, this, c.primaryKey, c.nullable, c.description))
         : relation.columns;
     }
   }
@@ -910,7 +912,7 @@ function aliasOfItself(relation: Table | TableAlias, name: string): TableAlias {
   if (query.milestoningColumns !== undefined) {
     throw new Error(`${query.name} is milestoned and joined to itself: a milestoned query cannot be associated with itself yet`);
   }
-  const own = query.columns.filter((c): c is Column => c instanceof Column).map(c => new Column(c.name, c.type, undefined, c.primaryKey, c.nullable));
+  const own = query.columns.filter((c): c is Column => c instanceof Column).map(c => new Column(c.name, c.type, undefined, c.primaryKey, c.nullable, c.description));
   const alias = new TableAlias(query.relation, name, own);
   alias.sql = query.sql;
   alias.reads = query.reads;
@@ -1079,7 +1081,7 @@ export class SortOperation {
 
 export class CountAllOperation extends RelationalOperationElement implements Aliasable, Sortable {
   /** Name this column in the result. */
-  alias(name: string): Alias { return new Alias(this, name); }
+  alias(name: string, description?: string): Alias { return new Alias(this, name, description); }
 
   /** Sort by this expression, smallest first. */
   ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
@@ -1098,9 +1100,11 @@ export class CountAllOperation extends RelationalOperationElement implements Ali
  * filter cannot be aliased; aliasing an alias replaces its name.
  */
 export class Alias extends RelationalOperationElement implements Aliasable, Sortable {
-  constructor(readonly element: RelationalOperationElement, readonly name: string) { super(); }
+  /** `description` says what the column holds: it is the COMMENT of the column in a view that has comments. */
+  constructor(readonly element: RelationalOperationElement, readonly name: string, readonly description?: string) { super(); }
 
-  alias(name: string): Alias { return new Alias(this.element, name); }
+  /** The same column under another name, which keeps its description unless it is given another. */
+  alias(name: string, description?: string): Alias { return new Alias(this.element, name, description ?? this.description); }
 
   /** Sorts by the column the alias names: by that name, as the SQL says it. */
   ascending(options?: SortOptions): SortOperation { return new SortOperation(this, SortDirection.ASC, nullsFirst(SortDirection.ASC, options?.nulls)); }
@@ -1122,7 +1126,7 @@ export class CaseOperation extends Operation {
 /** Returned by `RelatedFinder.exists()`. A backend translates it to a join-presence check. */
 export class ExistsOperation extends RelationalOperationElement implements Aliasable {
   /** Name this column in the result. */
-  alias(name: string): Alias { return new Alias(this, name); }
+  alias(name: string, description?: string): Alias { return new Alias(this, name, description); }
 
   constructor(readonly node: JoinTreeNodeOperation) { super(); }
 
@@ -1141,7 +1145,7 @@ export class ExistsOperation extends RelationalOperationElement implements Alias
 /** Returned by `RelatedFinder.notExists()`. A backend translates it to a join-absence check. */
 export class NotExistsOperation extends RelationalOperationElement implements Aliasable {
   /** Name this column in the result. */
-  alias(name: string): Alias { return new Alias(this, name); }
+  alias(name: string, description?: string): Alias { return new Alias(this, name, description); }
 
   constructor(readonly node: JoinTreeNodeOperation) { super(); }
 
