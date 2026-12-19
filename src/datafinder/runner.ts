@@ -182,7 +182,7 @@ export class GroupedRows {
     for (const key of keys) {
       if (key instanceof Attribute) continue;
       if (key instanceof Alias && !(key.element instanceof Alias)) continue;
-      throw new TypeError('A groupBy key is a column, or an expression named with alias(): groupBy(r => r.shipDate.year().alias(\'year\'))');
+      throw new Error('A group_by key is a column, or an expression named with alias(), such as the year of a date named "year"');
     }
     return keys;
   }
@@ -537,7 +537,7 @@ export class FinderResult {
   groupBy(...keys: (Comparand | ((row: ResultRow) => GroupKey))[]): GroupedRows | FinderResult {
     const functions = keys.map(k => typeof k === 'function');
     if (keys.length > 0 && functions.every(Boolean)) return new GroupedRows(this, keys as ((row: ResultRow) => GroupKey)[]);
-    if (functions.some(Boolean)) throw new TypeError('groupBy takes finder attributes, or functions of a row (r => r.dept), not both');
+    if (functions.some(Boolean)) throw new TypeError('group_by takes finder attributes, or functions of a row, not both');
     if ((keys as Comparand[]).some(k => k instanceof RelationalOperationElement && containsAggregate(k))) {
       throw new Error('A group by must be of columns, not of an aggregate: group by the column, and filter by the aggregate with a having condition');
     }

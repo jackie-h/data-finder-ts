@@ -354,6 +354,15 @@ export class QueryPlanner {
     }
   }
 
+  /** The name of the column an expression reads, for the label it has when it is not named: an expression of no column (text joined) has none, and an alias names it anyway. */
+  private _nameOfColumnRead(col: RelationalOperationElement): string {
+    try {
+      return findColumn(col).column.name;
+    } catch {
+      return '';
+    }
+  }
+
   /** Add one column to the select list. An alias reads the column it wraps, then names the entry. */
   private _selectColumn(col: Attribute | RelationalOperationElement): void {
     if (col instanceof Alias) {
@@ -406,7 +415,7 @@ export class QueryPlanner {
       this._select.push(new Alias(rewrittenAgg, alias));
     } else if (col instanceof ScalarFunctionOperation) {
       // rewritten as a whole, so a function of a function keeps every step
-      this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? col.func + ' ' + findColumn(col).column.name));
+      this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? col.func + ' ' + this._nameOfColumnRead(col)));
     } else if (col instanceof DateDiffOperation) {
       // rewritten as a whole: either side may be a column or an expression
       this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? findColumn(col).column.name));
