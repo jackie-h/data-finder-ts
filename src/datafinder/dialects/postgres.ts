@@ -22,6 +22,7 @@ export const POSTGRES: SqlDialect = {
   refreshKinds: ['manual'],
   // a materialized view of that name is dropped, and a plain view of that name is not (DROP MATERIALIZED VIEW refuses it): drop it first to change the kind
   createMaterializedView: (name, select) => [`DROP MATERIALIZED VIEW IF EXISTS ${name}`, `CREATE MATERIALIZED VIEW ${name} AS ${select} WITH DATA`],
+  commentStatements: (name, comments) => [...comments].map(([column, text]) => `COMMENT ON COLUMN ${name}.${doubleQuoted(column)} IS ${quoted(text)}`),
   columnName: doubleQuoted,
   extractPart: part => part,
   extractSecond: element => `EXTRACT(SECOND FROM ${element})`,

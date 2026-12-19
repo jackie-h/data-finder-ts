@@ -96,6 +96,8 @@ export interface Expectation {
   skip?: string;
   /** For a view: the columns its rows are read back in the order of (a view has no order). */
   orderBy?: string[];
+  /** For a view: its columns are commented with the descriptions of their properties. */
+  comments?: boolean;
   /** Floating point values are compared to a relative 1e-9: the last digits of an aggregate depend on the order of its rows. */
   approximate?: boolean;
 }
@@ -174,7 +176,7 @@ export async function runExpectation(
   backend: Backend = 'duckdb',
 ): Promise<void> {
   // a view is created by the runner and read back in the order of the spec: its SQL is each statement that creates it, one to a line
-  if (result instanceof ViewDefinition) result = result.result().orderBy(...(expected.orderBy ?? []));
+  if (result instanceof ViewDefinition) result = result.result(expected.comments === true).orderBy(...(expected.orderBy ?? []));
   if (backend === 'duckdb' && expected.skipDuckdb !== undefined) {
     expectPostgresSql(result, expected);
     return;

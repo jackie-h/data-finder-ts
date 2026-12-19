@@ -35,8 +35,8 @@ export class DuckDbRunner implements QueryRunner {
     return this.run(sql, timeoutMs);
   }
 
-  async createView(view: View): Promise<void> {
-    for (const statement of viewStatements(view, this.dialect)) await this.conn.run(statement);
+  async createView(view: View, comments: boolean = false): Promise<void> {
+    for (const statement of viewStatements(view, this.dialect, comments)) await this.conn.run(statement);
   }
 
   async selectView(view: View, orderBy: string[] = [], timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<unknown[][]> {

@@ -435,7 +435,7 @@ export function filterSubSelect(
   const table = node.join.table;
   const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
   /** The column of the table itself, as the query that reads the table names it. */
-  const own = (column: Column): Column => new Column(column.name, column.type, table, column.primaryKey, column.nullable);
+  const own = (column: Column): Column => new Column(column.name, column.type, table, column.primaryKey, column.nullable, column.description);
   const stepOf = (old: JoinTreeNodeOperation): JoinTreeNodeOperation => {
     let step = steps.get(old);
     if (step === undefined) {

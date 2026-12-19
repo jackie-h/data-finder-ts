@@ -84,7 +84,8 @@ export interface QueryRunner {
   ): Promise<Row[]>;
 
   /** Create the view on the backend, replacing any existing view of that name. A runner that cannot, leaves this out. */
-  createView?(view: View): Promise<void>;
+  /** Create the view, or replace the view of that name, with the comments of its columns when `comments` is set. */
+  createView?(view: View, comments?: boolean): Promise<void>;
 
   /** Return all rows of a view that already exists, ordered by the named view columns. A runner that cannot, leaves this out. */
   selectView?(view: View, orderBy?: string[], timeoutMs?: number): Promise<Row[]>;
@@ -721,8 +722,8 @@ export class ViewDefinition extends View {
   }
 
   /** The view's rows, read by creating it on the registered runner's backend. */
-  result(): ViewResult {
-    return new ViewResult(this);
+  result(comments: boolean = false): ViewResult {
+    return new ViewResult(this, comments);
   }
 }
 
@@ -739,7 +740,8 @@ export class ViewResult {
   private _orderBy: string[] = [];
   private _timeoutMs: number = DEFAULT_TIMEOUT_MS;
 
-  constructor(private readonly _view: View) {}
+  /** `comments` gives each column that has a description its COMMENT, from the description of its alias or else of the property it is. */
+  constructor(private readonly _view: View, private readonly _comments: boolean = false) {}
 
   orderBy(...columns: string[]): this {
     const unknown = columns.filter(c => !this._view.columnNames().includes(c));
@@ -757,7 +759,7 @@ export class ViewResult {
 
   /** The statements that create the view, one to a line: its schema, and the CREATE of the view with its SELECT. */
   toSql(dialect: DialectName | SqlDialect = 'postgres'): string {
-    return viewStatements(this._view, dialect).join('\n');
+    return viewStatements(this._view, dialect, this._comments).join('\n');
   }
 
   async toRows(): Promise<Row[]> {
@@ -765,7 +767,7 @@ export class ViewResult {
     if (runner.createView === undefined || runner.selectView === undefined) {
       throw new Error('The registered runner does not support views: it has no createView and selectView');
     }
-    await runner.createView(this._view);
+    await runner.createView(this._view, this._comments);
     return runner.selectView(this._view, this._orderBy, this._timeoutMs);
   }
 }
