@@ -479,12 +479,10 @@ export class GraphQLConnect implements QueryRunner {
     const columns = selected.map(c => c instanceof Alias ? c.element : c);
     // a constant is not read from the server: only the other columns are selected
     const fieldColumns = columns.filter(c => !(c instanceof ConstantOperation));
-    if (columns.length > 0 && fieldColumns.length === 0) {
-      throw new GraphQLUnsupportedError('A query of only constants selects no field from the server');
-    }
     const query = table as GraphQLQuery;
-    // validates that every column is a plain field before anything is sent
-    const fieldsStr = buildFieldsStr(fieldColumns, query.endpoint.filterConvention);
+    // validates that every column is a plain field before anything is sent; a query of only constants asks for the type name of each row it
+    // matches (any GraphQL object has one), as a selection cannot be empty, and gives the constants once for each row
+    const fieldsStr = columns.length > 0 && fieldColumns.length === 0 ? '__typename' : buildFieldsStr(fieldColumns, query.endpoint.filterConvention);
     if (processingDatetimeTo !== null) {
       throw new GraphQLUnsupportedError('The GraphQL runner has no processing time range');
     }
