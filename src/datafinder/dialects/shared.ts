@@ -1,5 +1,5 @@
 /** What the dialects share: helpers for the SQL they write. */
-import { DatePart, ScalarFunction, SortDirection, SortOperation, VectorValue } from '../../model/relational';
+import { DatePart, SortDirection, SortOperation, VectorValue } from '../../model/relational';
 import type { StringAggKey } from '../dialect';
 
 export const doubleQuoted = (name: string): string => '"' + name.replaceAll('"', '""') + '"';

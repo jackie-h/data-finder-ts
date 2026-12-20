@@ -15,7 +15,6 @@ import {
   IntegerConstantOperation,
   Interval,
   IntervalConstantOperation,
-  NumericConstantOperation,
   StringConstantOperation,
 } from '../model/relational';
 import './scalar-functions'; // a constant has the functions of its type

@@ -4,10 +4,9 @@
  * The specs in tests/generated_specs/ are generated from those Python specs by scripts/generate_spec_tests.py.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect } from 'vitest';
-import { DuckDBConnection } from '@duckdb/node-api';
 import { ViewDefinition, type FinderResult, type ViewResult } from '../src/datafinder/runner';
 import { Interval } from '../src/model/relational';
 import type { DialectName, SqlDialect } from '../src/datafinder/dialect';
@@ -126,9 +125,12 @@ function normalize(value: unknown): unknown {
   if (value instanceof Interval) return value.milliseconds;
   if (typeof value === 'bigint') return Number(value);
   if (typeof value === 'object') {
-    const name = (value as object).constructor?.name ?? '';
+    const name = (value).constructor?.name ?? '';
+    // the values of DuckDB (a date, a timestamp, a decimal) are objects that write themselves as text
+    /* eslint-disable @typescript-eslint/no-base-to-string */
     if (name === 'DuckDBDateValue' || name === 'DuckDBTimestampValue') return instant(String(value));
     if (name === 'DuckDBDecimalValue') return Number(String(value));
+    /* eslint-enable @typescript-eslint/no-base-to-string */
     if (name === 'DuckDBIntervalValue') { // months have no fixed length, so an interval of months is not a length of time
       const { months, days, micros } = value as { months: number; days: number; micros: bigint };
       if (months !== 0) throw new Error(`An interval of months (${months}) is not a length of time`);

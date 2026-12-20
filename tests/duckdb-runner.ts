@@ -30,7 +30,7 @@ export class DuckDbRunner implements QueryRunner {
     having?: Operation,
     processingDatetimeTo: Date | null = null,
   ): Promise<unknown[][]> {
-    const sql = toSql(businessDate, processingDatetime, columns as Attribute[], table as Table, op, orderBy, groupBy, limit, businessDateTo, distinct, offset, having, this.dialect, processingDatetimeTo);
+    const sql = toSql(businessDate, processingDatetime, columns, table as Table, op, orderBy, groupBy, limit, businessDateTo, distinct, offset, having, this.dialect, processingDatetimeTo);
     console.log('[SQL]', sql);
     return this.run(sql, timeoutMs);
   }

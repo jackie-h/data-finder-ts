@@ -50,7 +50,7 @@ export class SparkRunner implements QueryRunner {
     having?: Operation,
     processingDatetimeTo: Date | null = null,
   ): Promise<unknown[][]> {
-    const sql = toSql(businessDate, processingDatetime, columns as Attribute[], table as Table, op, orderBy, groupBy, limit, businessDateTo, distinct, offset, having, this.dialect, processingDatetimeTo);
+    const sql = toSql(businessDate, processingDatetime, columns, table as Table, op, orderBy, groupBy, limit, businessDateTo, distinct, offset, having, this.dialect, processingDatetimeTo);
     return this.run(sql);
   }
 
@@ -69,7 +69,7 @@ export class SparkRunner implements QueryRunner {
     const [rows, schema] = await Promise.all([frame.collect(), frame.schema()]);
     const fields = schema.fields as unknown as { name: string; dataType: string }[];
     this.lastColumns = fields.map(field => field.name);
-    return (rows as Record<string, unknown>[]).map(row => fields.map(field => value(row[field.name], String(field.dataType))));
+    return (rows).map(row => fields.map(field => value(row[field.name], String(field.dataType))));
   }
 }
 

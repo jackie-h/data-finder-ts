@@ -60,7 +60,7 @@ export class ViewDefinitionError extends Error {
 
 function checkIdentifier(kind: string, value: unknown): void {
   if (typeof value !== 'string' || !IDENTIFIER.test(value)) {
-    throw new ViewDefinitionError(`${kind} must be a plain identifier (letters, digits and underscores), but "${value}" was given`);
+    throw new ViewDefinitionError(`${kind} must be a plain identifier (letters, digits and underscores), but "${String(value)}" was given`);
   }
 }
 

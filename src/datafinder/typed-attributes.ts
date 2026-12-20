@@ -1,4 +1,4 @@
-import { Attribute, AttributeValue, Comparand, comparandOperand } from './attribute';
+import { Attribute, AttributeValue } from './attribute';
 import { DateFunctions, DateTimeFunctions } from './date-functions';
 import {
   NumericFunctions, StringFunctions, StringFunctionOperation, IntegerFunctionOperation, DoubleFunctionOperation,
@@ -9,7 +9,6 @@ import {
   ComparisonOperation,
   ComparisonOperator,
   StringConstantOperation,
-  DoubleConstantOperation,
   IntegerConstantOperation,
   DateConstantOperation,
   DateTimeConstantOperation,
@@ -41,22 +40,11 @@ import {
   AggregateOperator,
   SortOperation,
   ScalarFunction,
-  ScalarFunctionOperation,
-  DatePart,
-  DateExtractOperation,
-  DateTruncOperation,
-  DateArithmeticOperation,
-  DateDiffOperation,
   JoinTreeNodeOperation,
   ColumnWithJoin,
   sample,
   RelationalOperationElement,
 } from '../model/relational';
-
-/** The other side of a date difference: a value stays as it is, a column or expression becomes its operand. */
-function diffOther(other: Date | Comparand): Date | RelationalOperationElement {
-  return other instanceof Date ? other : comparandOperand(other);
-}
 
 /** The smallest and largest value of a group, for a column that can be ordered but not summed. */
 abstract class MinMax<A extends AggregateOperation> {
@@ -415,7 +403,7 @@ export class BooleanAttribute extends Attribute implements ReadsAsCondition {
   }
   /** Filter to rows where this attribute does not equal `value`. */
   ne(value: Operand<boolean>): ComparisonOperation {
-    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new BooleanConstantOperation((value as boolean) as boolean));
+    return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new BooleanConstantOperation((value as boolean)));
   }
   /** Filter to rows where this attribute is true. */
   isTrue(): ComparisonOperation {

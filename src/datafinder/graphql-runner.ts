@@ -508,7 +508,7 @@ export class GraphQLConnect implements QueryRunner {
     let rows: Record<string, unknown>[];
     if (isDateRange) {
       rows = [];
-      for (let t = businessDate!.getTime(); t <= businessDateTo!.getTime(); t += DAY_MS) {
+      for (let t = businessDate.getTime(); t <= businessDateTo.getTime(); t += DAY_MS) {
         rows.push(...await fetchRows(query, fieldsStr, new Date(t), processingDatetime, timeoutMs, serverArgs));
       }
     } else {

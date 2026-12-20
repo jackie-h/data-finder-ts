@@ -7,7 +7,7 @@ import type { Refresh, RefreshKind } from '../model/view';
  * Only what differs is here. Everything the databases share (joins, CASE, window functions, COUNT(DISTINCT), LIKE ...
  * ESCAPE, `||`, typed date literals, `INTERVAL '7' DAY`, ...) is written once by the generator.
  */
-import { DatePart, ScalarFunction, SortDirection, SortOperation, VectorValue } from '../model/relational';
+import { DatePart, ScalarFunction, SortOperation, VectorValue } from '../model/relational';
 
 export type DialectName = 'postgres' | 'duckdb' | 'databricks';
 

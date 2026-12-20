@@ -7,7 +7,6 @@ import {
   Relation,
   ComparisonOperation,
   ComparisonOperator,
-  AggregateOperation,
   IntegerAggregateOperation,
   AggregateOperator,
   ColumnWithJoin,
@@ -25,8 +24,6 @@ import {
   RelationalOperationElement,
   Aliasable,
   Interval,
-  ScalarFunction,
-  ScalarFunctionOperation,
   WindowFunction,
   WindowFunctionOperation,
   WindowSpecification,
@@ -166,7 +163,7 @@ export abstract class Attribute implements Aliasable {
   protected compared(operator: ComparisonOperator, value: unknown, constant: () => ConstantOperation): ComparisonOperation {
     checkComparable(this, typeof value === 'string' ? this.fromText(value) : value);
     const other = value instanceof Attribute || value instanceof RelationalOperationElement;
-    return new ComparisonOperation(this.cwj(), operator, other ? comparandOperand(value as Comparand) : constant());
+    return new ComparisonOperation(this.cwj(), operator, other ? comparandOperand(value) : constant());
   }
 
   /** Wrap a value as a constant of this attribute's type. Overridden by the typed attributes. */

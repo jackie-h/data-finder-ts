@@ -3,9 +3,9 @@
  * functions, and an expression written out.
  */
 import { RelationalOperationElement, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperator, AggregateOperation, AggregateOperator, ScalarFunctionOperation, ScalarFunction, VectorValue, VECTOR_METRICS, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, SortDirection, DatePart, CountAllOperation, Alias, DateOnly, JoinKind, ConcatOperation, DateTruncOperation, RecentDayOfWeekOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, ArithmeticOperator, DateTimeMicros } from '../model/relational';
-import { Operation, RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
+import { RelationExistsOperation, Table, QueryExpression, UnionOperation, TableAlias, JoinOperation, SortOperation, OrderedQuerySpecification, QuerySpecification, NoOperation, ComparisonOperation, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, CaseOperation, LIKE_ESCAPE } from '../model/relational';
 import { SqlDialect } from './dialect';
-import { TableAliasColumn, isCondition, columnType, DISTINCT, taken } from './sql-query-builder';
+import { TableAliasColumn, isCondition, columnType } from './sql-query-builder';
 
 export const JOIN_WORDS: Record<JoinKind, string> = {
   [JoinKind.INNER]: 'INNER', [JoinKind.LEFT]: 'LEFT OUTER', [JoinKind.RIGHT]: 'RIGHT OUTER', [JoinKind.FULL]: 'FULL OUTER',
@@ -194,9 +194,10 @@ export function over(window: WindowSpecification | undefined, d: SqlDialect, alw
 // --- a node of a query: one handler for each kind of node, each writing its parts by calling `toSqlString` -------------------------------
 
 type Handler<T> = (node: T, d: SqlDialect, asOperand: boolean) => string;
-const handlers = new Map<Function, Handler<any>>();
+type Kind = abstract new (...args: never[]) => unknown;
+const handlers = new Map<Kind, Handler<never>>();
 
-function handle<T>(kind: abstract new (...args: any[]) => T, handler: Handler<T>): void {
+function handle<T>(kind: abstract new (...args: never[]) => T, handler: Handler<T>): void {
   handlers.set(kind, handler);
 }
 
@@ -207,9 +208,9 @@ function handle<T>(kind: abstract new (...args: any[]) => T, handler: Handler<T>
  * function's argument or a grouping it is typed (`DATE '2020-01-01'`), as a bare quoted literal would come back as text.
  */
 export function toSqlString(node: unknown, d: SqlDialect, asOperand = false): string {
-  for (let proto = Object.getPrototypeOf(node); proto !== null; proto = Object.getPrototypeOf(proto)) {
-    const handler = handlers.get(proto.constructor);
-    if (handler !== undefined) return handler(node, d, asOperand);
+  for (let proto = Object.getPrototypeOf(node) as object | null; proto !== null; proto = Object.getPrototypeOf(proto) as object | null) {
+    const handler = handlers.get((proto as { constructor: Kind }).constructor);
+    if (handler !== undefined) return handler(node as never, d, asOperand);
   }
   const name = (node as object).constructor.name;
   if (isCondition(node)) throw new TypeError('A condition is written once its columns and joins are resolved: ' + name);
@@ -464,7 +465,7 @@ handle(UnionOperation, (node, d) => {
 handle(JoinOperation, (node, d) => {
   if (!(node.target instanceof TableAlias)) throw new TypeError('A join is written against the alias of its relation: ' + node.target.constructor.name);
   const condition = node.filter === undefined || node.filter instanceof NoOperation
-    ? node.operation : new LogicalOperation(node.operation as Operation, LogicalOperator.AND, node.filter);
+    ? node.operation : new LogicalOperation(node.operation, LogicalOperator.AND, node.filter);
   return ' ' + JOIN_WORDS[node.kind] + ' JOIN ' + toSqlString(node.target, d) + ' ON (' + operand(condition, d) + ')';
 });
 

@@ -479,7 +479,7 @@ export function filterSubSelect(
   const values = node.join.filterKwargs;
   let condition: RelationalOperationElement = reroot(node.join.filter!);
   if (Object.keys(values).length > 0) {
-    condition = new LogicalOperation(condition as Operation, LogicalOperator.AND, buildJoinFilterFromProperties(undefined, values, node.join.filterColumnMap));
+    condition = new LogicalOperation(condition, LogicalOperator.AND, buildJoinFilterFromProperties(undefined, values, node.join.filterColumnMap));
   }
   const dates = datesForNode(node, asOf.businessDate, asOf.businessDateTo, asOf.processingDatetime, asOf.processingDatetimeTo);
   // a step the query only asks the existence of: the columns are the join columns, so a parent with several rows that hold is one row
@@ -546,8 +546,8 @@ export function* operationParts(op: unknown): Generator<RelationalOperationEleme
  * `op` with each expression in it replaced as `replace` says: it returns the expression that takes the place of the one it is given, or
  * undefined to keep that one and look at what it is made of. An expression none of whose parts changed is returned as it is.
  */
-export function mapOperation<T>(op: T, replace: (op: any) => unknown): T {
-  const replaced = replace(op);
+export function mapOperation<T>(op: T, replace: (op: never) => unknown): T {
+  const replaced = replace(op as never);
   if (replaced !== undefined) return replaced as T;
   if (!isTreeNode(op)) return op;
   let copied: Record<string, unknown> | undefined;
@@ -556,11 +556,11 @@ export function mapOperation<T>(op: T, replace: (op: any) => unknown): T {
     if (isOperationPart(value)) {
       changed = mapOperation(value, replace);
     } else if (Array.isArray(value)) {
-      const items = value.map(each => (isOperationPart(each) ? mapOperation(each, replace) : each));
-      if (items.some((item, k) => item !== value[k])) changed = items;
+      const items = (value as unknown[]).map(each => (isOperationPart(each) ? mapOperation(each, replace) : each));
+      if (items.some((item, k) => item !== (value as unknown[])[k])) changed = items;
     }
     if (changed !== value) {
-      copied ??= Object.assign(Object.create(Object.getPrototypeOf(op)), op) as Record<string, unknown>;
+      copied ??= Object.assign(Object.create(Object.getPrototypeOf(op) as object | null) as object, op) as Record<string, unknown>;
       copied[name] = changed;
     }
   }
@@ -619,7 +619,7 @@ export class PerRootAggregates {
   private readInner(op: unknown): unknown {
     if (!isAggregateOfAggregate(op)) return undefined;
     const inner = op.element as AggregateOperation;
-    const copied = Object.assign(Object.create(Object.getPrototypeOf(op)), op) as { element: RelationalOperationElement };
+    const copied = Object.assign(Object.create(Object.getPrototypeOf(op) as object | null) as object, op) as { element: RelationalOperationElement };
     copied.element = new ColumnWithJoin(this.alias!.column(this.names.get(aggregateKey(inner))!, columnType(inner)), this.node);
     return copied;
   }
@@ -691,7 +691,7 @@ export function displayAlias(col: RelationalOperationElement | Attribute): strin
   if (col instanceof Column) return col.name;
   if (isNameable(col) && col.displayName) return col.displayName;   // a name the query gave it
   const element = (col as { element?: unknown }).element;
-  const ofColumn = () => findColumn(col as RelationalOperationElement).column.name;
+  const ofColumn = () => findColumn(col).column.name;
   if (col instanceof WindowFunctionOperation) {
     if ([WindowFunction.ROW_NUMBER, WindowFunction.RANK, WindowFunction.DENSE_RANK].includes(col.func)) {
       return col.func.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -829,7 +829,7 @@ export function withClauses(query: OrderedQuerySpecification, changes: ClauseCha
   const groupBy = changes.groupBy ?? query.groupBy;
   const having = changes.having ?? query.having;
   const asOf = query.asOf ?? new AsOf();
-  const { joinFilters, subSelects } = deriveJoins(columns as (Attribute | RelationalOperationElement)[], groupBy, orderBy, filter, having, asOf);
+  const { joinFilters, subSelects } = deriveJoins(columns, groupBy, orderBy, filter, having, asOf);
   const result = new OrderedQuerySpecification(
     columns, filter, orderBy, groupBy, changes.limit ?? query.limit, query.table, joinFilters, changes.distinct ?? query.distinct,
     changes.offset ?? query.offset, having, subSelects, query.joins);
