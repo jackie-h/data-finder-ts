@@ -61,10 +61,7 @@ METHOD_NAMES = {
 # Specs for features that are not ported yet, by the pattern their names match. Each is generated whole as a skipped test that says why, so a gap
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
-UNPORTED: list[tuple[str, str]] = [
-    (r'^(text_cut_at_a_single_position|text_cut_with_a_step_of_2|text_cut_with_a_step_of_minus_2)$',
-     'TypeScript has no index of a text (slice(1) is the range from 1, not the character at 1) and its slice has no step (reverse() reverses), so there is nothing to refuse'),
-]
+UNPORTED: list[tuple[str, str]] = []
 
 
 def unported_reason(name: str) -> str | None:
@@ -132,6 +129,7 @@ class Translator:
         self.model_used: set[str] = set()      # model classes the translated queries use
         self.lets: list[str] = []              # the statements that bind the shared parts of the query being translated
         self.in_lambda = 0
+        self.refused: str | None = None   # why the query being translated is one that the types of TypeScript refuse
 
     # --- what an expression holds, as far as `+ - * /` needs to know ---
 
@@ -241,15 +239,18 @@ class Translator:
         base = self.expr(node['on'])
         key = node['key']
         if not isinstance(key, dict):
-            if isinstance(key, int) and not isinstance(key, bool):   # text[1]: a single position, which a slice of one end is in TypeScript
-                raise NotImplementedError(f'a position {key}')
+            if isinstance(key, int) and not isinstance(key, bool):   # text[1]: a single position, which text.at(1) asks for in JavaScript
+                self.refused = 'JavaScript text has no single position of the attribute: .at(1) is not a method of it'
+                return f'{base}.at({key})'
             return f'{base}.column({self.expr(key)})'
         if key['step'] == -1 and key['start'] is None and key['stop'] is None:
             return f'{base}.reverse()'
-        if key['step'] is not None:   # JavaScript's slice has no step
-            raise NotImplementedError(f'a slice with a step {key}')
         # text[a:b] is slice(a, b), as JavaScript's text.slice(a, b), with the ranges SQL cannot cut refused
-        return f'{base}.slice({self.expr(key["start"])}, {self.expr(key["stop"])})'
+        step = ''
+        if key['step'] is not None:   # JavaScript's slice has no step: the compiler refuses a third argument
+            self.refused = 'JavaScript slice has no step: a third argument is not accepted'
+            step = f', {self.expr(key["step"])}'
+        return f'{base}.slice({self.expr(key["start"])}, {self.expr(key["stop"])}{step})'
 
     def visit_float(self, node) -> str:
         """A number that is not finite, which the specs of an error give (a float of Python's is a number here)."""
@@ -400,9 +401,15 @@ class Translator:
 
 
 def query_source(translator: Translator, node: dict, skipped: bool) -> str:
-    """`f => <query>`, or a block when the query shares a part of itself."""
+    """`f => <query>`, or a block when the query shares a part of itself. A query that the types of TypeScript refuse (`translator.refused` says why,
+    for a spec of an error whose call TypeScript cannot write) is typed and written under `@ts-expect-error`, so that tsc checks that the compiler refuses
+    it: it is never run."""
     translator.lets = []
+    translator.refused = None
     body = translator.expr(node)
+    if translator.refused:
+        statements = ''.join(f'\n    {let}' for let in translator.lets)
+        return f'f => {{{statements}\n    // @ts-expect-error {translator.refused}\n    return {body};\n  }}'
     if skipped:   # a method the port does not have yet would not compile on a constant either
         body = re.sub(r'\bconstant\(', '(constant as any)(', body)
     param = '(f: any)' if skipped else 'f'
@@ -500,6 +507,8 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
                 query = f"(f: any) => (() => {{ throw new Error({js_str('not translated: ' + str(error)[:200])}); }})()"
             # what it expects is in its files, which the test reads: the columns and rows of its CSV, the whole SQL of its .sql file
             extra = f", {{ skip: {js_str(reason)} }}" if reason is not None else ''
+            if translator.refused:
+                extra = f", {{ refusedByTypes: {js_str(translator.refused)} }}"
             expected = f"specExpectation({js_str(suite)}, {js_str(group)}, {js_str(name)}{extra})"
             cases.append(f"  {{\n    name: {js_str(name)},\n    query: {query},\n    expected: {expected},\n  }},\n")
         variable = group_variable(group)
@@ -507,7 +516,7 @@ def generate_suite(suite: str, folder: str) -> tuple[str, str, str]:
         test_blocks.append(
             f"describe({js_str(group)}, () => {{\n  const f = new {finder_name}();\n\n"
             f"  for (const c of {variable}) {{\n"
-            f"    (c.expected.skip === undefined ? it : it.skip)(c.name, () => (c.expected.error === undefined ? runExpectation(c.query(f), runner, c.expected) : runError(() => c.query(f), c.expected)));\n  }}\n}});\n"
+            f"    (c.expected.skip === undefined ? it : it.skip)(c.name, () => (c.expected.refusedByTypes !== undefined ? undefined : c.expected.error === undefined ? runExpectation(c.query(f), runner, c.expected) : runError(() => c.query(f), c.expected)));\n  }}\n}});\n"
         )
         group_infos.append((group, variable, finder_name))
 
