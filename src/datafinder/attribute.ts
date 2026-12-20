@@ -63,10 +63,11 @@ export abstract class Attribute implements Aliasable {
     embedded?: Attribute,
     nullable: boolean = true,
     optional: boolean = false,
+    description?: string,
   ) {
     this._optional = optional;
     this._displayName = displayName;
-    this._column = new Column(columnName, columnDbType, owner, false, nullable);
+    this._column = new Column(columnName, columnDbType, owner, false, nullable, description);
     this._owner = owner;
     this._parent = parent;
     this._embedded = embedded;
@@ -109,8 +110,8 @@ export abstract class Attribute implements Aliasable {
   }
 
   /** Name this column in the result: `f.price().sum().alias('Total')`. */
-  alias(name: string): Alias {
-    return new Alias(this, name);
+  alias(name: string, description?: string): Alias {
+    return new Alias(this, name, description);
   }
 
   /** The number of different non-NULL values in the group: `COUNT(DISTINCT column)`. Use with `groupBy` to count per group. */

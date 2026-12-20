@@ -54,8 +54,8 @@ export class SparkRunner implements QueryRunner {
     return this.run(sql);
   }
 
-  async createView(view: View): Promise<void> {
-    for (const statement of viewStatements(view, this.dialect)) await this.session.sql(statement).collect();
+  async createView(view: View, comments: boolean = false): Promise<void> {
+    for (const statement of viewStatements(view, this.dialect, comments)) await this.session.sql(statement).collect();
   }
 
   async selectView(view: View, orderBy: string[] = [], _timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<unknown[][]> {

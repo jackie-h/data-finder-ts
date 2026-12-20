@@ -64,8 +64,6 @@ METHOD_NAMES = {
 UNPORTED: list[tuple[str, str]] = [
     (r'^(text_cut_at_a_single_position|text_cut_with_a_step_of_2|text_cut_with_a_step_of_minus_2)$',
      'TypeScript has no index of a text (slice(1) is the range from 1, not the character at 1) and its slice has no step (reverse() reverses), so there is nothing to refuse'),
-    (r'^(a_view_comments_its_columns_with_the_descriptions_of_their_properties|the_description_of_an_alias_replaces_that_of_its_property)$',
-     'the description of a property, an alias with a description and the comments of a view (data-finder 0.1.26.dev50) are not ported yet'),
 ]
 
 

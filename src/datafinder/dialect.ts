@@ -53,7 +53,10 @@ export interface SqlDialect {
   substring(element: string, start: string, length?: string): string;
 
   /** The statements that make a view from its SELECT, after the one that makes its schema: PostgreSQL's drops the view and creates it. */
-  createView(qualifiedName: string, select: string): string[];
+  createView(qualifiedName: string, select: string, columns?: readonly string[], comments?: ReadonlyMap<string, string>): string[];
+
+  /** The statements, after the view is created, that give its columns their comments (none where the comments are in the CREATE). */
+  commentStatements(qualifiedName: string, comments: ReadonlyMap<string, string>, materialized: boolean): string[];
 
   /** The kinds of `Refresh` a materialized view of this database can have. None (or absent): it has no materialized views, and asking for one is refused. */
   readonly refreshKinds?: readonly RefreshKind[];

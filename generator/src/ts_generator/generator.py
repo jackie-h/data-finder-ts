@@ -379,6 +379,12 @@ def get_doc(obj) -> str:
     return tv.value if tv else ''
 
 
+def description_code(prop: Property) -> str:
+    """The TypeScript for the description of a property (its doc in the model), `undefined` when it has none: the text of a view's column comment."""
+    doc = get_doc(prop)
+    return json.dumps(doc) if doc.strip() else 'undefined'
+
+
 def prop_jsdoc(prop: Property) -> str:
     """Return a JSDoc line for a property method: friendly name + optional description."""
     doc = get_doc(prop)
@@ -673,6 +679,7 @@ def generate(mapping: Mapping, output_directory: str):
         to_camel_case=to_camel_case,
         table_qualified_name=table_qualified_name,
         owner_code=owner_code,
+        description_code=description_code,
         get_used_attr_types=get_used_attr_types,
         get_doc=get_doc,
         prop_jsdoc=prop_jsdoc,
