@@ -94,6 +94,8 @@ export interface Expectation {
   skipSpark?: string;
   /** Why no finder query can ask this (the TPC-BiH cases the finders cannot express); the test is skipped. */
   skip?: string;
+  /** Why the query of this spec cannot be written in TypeScript: the compiler refuses it (the query is under `@ts-expect-error`, which tsc checks), so the test runs nothing. */
+  refusedByTypes?: string;
   /** For a view: the columns its rows are read back in the order of (a view has no order). */
   orderBy?: string[];
   /** For a view: its columns are commented with the descriptions of their properties. */
