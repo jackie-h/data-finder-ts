@@ -26,9 +26,6 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Generate TypeScript finders (dual association)
-        run: npm run generate:dual-assoc
-
       - name: Generate TypeScript finders (all examples)
         run: npm run generate:examples
 

@@ -5,9 +5,6 @@ dist/
 __pycache__/
 
 
-# Generated TypeScript finders for dual-association regression test
-tests/generated_dual_assoc/
-
 # Generated TypeScript finders from all datafinder_examples mappings
 tests/generated_examples/
 
