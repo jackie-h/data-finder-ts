@@ -156,11 +156,11 @@ function expectPostgresSql(result: FinderResult | ViewResult | ViewDefinition, e
  * A spec of an error: the query is refused, as a TypeError where Python's is a TypeError (`kind` is `type`) and as another error where it is a ValueError, with
  * With the message of the spec, to the character. It is refused as it is built or as its SQL is written, as nothing is run.
  */
-export function runError(build: () => FinderResult | ViewResult | ViewDefinition, expected: Expectation): void {
+export function runError(build: () => FinderResult | ViewResult | ViewDefinition, expected: Expectation, dialect: 'duckdb' | 'databricks' = 'duckdb'): void {
   const { kind, message } = expected.error!;
   let thrown: unknown;
   try {
-    build().toSql('duckdb');
+    build().toSql(dialect);
   } catch (error) {
     thrown = error;
   }
