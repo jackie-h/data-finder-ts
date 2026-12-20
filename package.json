@@ -99,6 +99,7 @@
     "build:lib": "tsup",
     "pretest": "npm run generate:specs",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "generate:examples": "uv run python example/generate_examples.py",
     "generate:graphql": "uv run python example/generate_graphql_examples.py",
     "generate:specs": "uv run python scripts/generate_spec_tests.py",
@@ -114,6 +115,7 @@
   "devDependencies": {
     "@duckdb/node-api": "^1.5.3-r.1",
     "@types/node": "^24.13.2",
+    "@vitest/coverage-v8": "^2.1.9",
     "graphql": "^16.14.0",
     "ts-spark-connector": "^3.5.1",
     "tsup": "^8.5.1",

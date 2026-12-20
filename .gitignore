@@ -17,3 +17,6 @@ tests/.tpch-bih-data/
 
 # The spec tests, generated from data-finder-specs by scripts/generate_spec_tests.py (npm test does it first)
 tests/generated_specs/
+
+# Coverage report (npm run test:coverage)
+coverage/
