@@ -40,6 +40,13 @@ export function QueryUi({ mappings, targets: given }: QueryUiProps) {
     void loadTargets().then(list => { setTargets(list); setTargetName(list[0].name); });
   }, [given]);
 
+  // a hook is called before the return below, for the same hooks on every render (the mappings it is given can change from none to some)
+  const sql = useMemo(() => {
+    if (mapping === undefined || state.columns.length === 0) return '';
+    try { return sqlFor(mapping.finders()[state.root], mapping.metadata, toSpec(mapping.metadata, state, settings)); } catch (e) { return `-- ${(e as Error).message}`; }
+    // the finders are rebuilt on purpose: a query's joins belong to the finder that made them
+  }, [mapping, state, settings]);
+
   if (mapping === undefined) {
     return <p className="empty">No mappings found. Give <code>QueryUi</code> some, or build the app with <code>--mappings</code>.</p>;
   }
@@ -61,12 +68,6 @@ export function QueryUi({ mappings, targets: given }: QueryUiProps) {
 
   const spec = () => toSpec(metadata, state, settings);
   const finder = () => mapping.finders()[state.root];
-
-  const sql = useMemo(() => {
-    if (state.columns.length === 0) return '';
-    try { return sqlFor(mapping.finders()[state.root], metadata, toSpec(metadata, state, settings)); } catch (e) { return `-- ${(e as Error).message}`; }
-    // the finders are rebuilt on purpose: a query's joins belong to the finder that made them
-  }, [mapping, metadata, state, settings]);
 
   const run = async () => {
     setRunning(true);

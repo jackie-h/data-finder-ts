@@ -6,6 +6,8 @@ export function displayValue(value: unknown): string {
   if (value instanceof DateOnly) return value.toISOString().slice(0, 10);
   if (value instanceof Date) return value.toISOString().replace('T', ' ').replace(/\.000Z$/, '').replace(/Z$/, '');
   if (typeof value === 'bigint') return value.toString();
+  // any other value (a number, a boolean, text) writes itself
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string
   return String(value);
 }
 

@@ -17,11 +17,13 @@ export function AnalysePane({ result }: Props) {
   useEffect(() => {
     if (result === undefined) return;
     let current = true;
+    // loading starts when the result changes: the state is of the load this effect begins
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoaded('loading');
     setError(undefined);
     loadResults(result.columns, result.rows)
       .then(() => { if (current) setLoaded('ready'); })
-      .catch(e => { if (current) { setLoaded('failed'); setError(String(e?.message ?? e)); } });
+      .catch((e: unknown) => { if (current) { setLoaded('failed'); setError(String((e as Error)?.message ?? e)); } });
     return () => { current = false; };
   }, [result]);
 

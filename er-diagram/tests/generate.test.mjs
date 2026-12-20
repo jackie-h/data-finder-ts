@@ -91,7 +91,7 @@ test("a schema over 90 tables is split into pages, keeping joined tables togethe
   assert.match(read("big_mapping__database.mmd"), /click s0 href "big_mapping__database__main_part1.html"/);
   assert.ok(has("big_mapping__database__main_part1.html") && has("big_mapping__database__main_part2.html"));
   assert.ok(!has("big_mapping__database__all.html"), "no all-tables page when it would not fit");
-  const tables = f => (read(f).match(/^    main__t\d+\["t\d+"\] \{/gm) ?? []).length;
+  const tables = f => (read(f).match(/^ {4}main__t\d+\["t\d+"\] \{/gm) ?? []).length;
   assert.equal(tables("big_mapping__database__main_part1.mmd") + tables("big_mapping__database__main_part2.mmd"), 100);
   assert.ok(tables("big_mapping__database__main_part1.mmd") <= 90);
   // t99 and t0 are joined by a foreign key, so they share a page and the key is drawn without a stub
