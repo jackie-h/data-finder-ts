@@ -1,7 +1,6 @@
 /** Sends a query to a target: the SQL the query builder writes, through DatabricksConnect, and the rows that come back. */
 import { buildQuery, type MappingMetadata, type QuerySpec } from 'data-finder-ts';
-import { DatabricksConnect } from 'data-finder-ts';
-import { clearRunner, registerRunner } from 'data-finder-ts/datafinder/runner';
+import { DatabricksConnect, MappingRuntime } from 'data-finder-ts';
 import type { Target } from './config';
 
 export interface QueryResult {
@@ -27,15 +26,12 @@ export async function runQuery(target: Target, finder: unknown, metadata: Mappin
     catalog: target.catalog || undefined,
     schema: target.schema || undefined,
   });
-  registerRunner(runner);
+  // the query runs on a runtime of its own, not on a runner every query shares: two queries at once, or another target chosen while one runs, do not meet
+  const runtime = new MappingRuntime(target.name, undefined, runner);
   const started = performance.now();
-  try {
-    const rows = await result.toRows();
-    return {
-      sql, columns: runner.lastColumns, rows, milliseconds: Math.round(performance.now() - started),
-      truncated: spec.limit !== undefined && rows.length >= spec.limit,
-    };
-  } finally {
-    clearRunner();
-  }
+  const rows = await result.using(runtime).toRows();
+  return {
+    sql, columns: runner.lastColumns, rows, milliseconds: Math.round(performance.now() - started),
+    truncated: spec.limit !== undefined && rows.length >= spec.limit,
+  };
 }

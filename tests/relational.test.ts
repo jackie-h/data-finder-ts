@@ -220,7 +220,7 @@ describe('query relations', () => {
       const schema = new Schema('org');
       const table = new Table('t', [], schema);
       expect(schemaOf(table)).toBe(schema);
-      expect(schemaOf(_QUERY_FIRM_X_PEOPLE)).toBeUndefined();   // a generated query reads tables with no schema object: it has no schema to give
+      expect(schemaOf(_QUERY_FIRM_X_PEOPLE)?.name).toBe('org');   // the generated tables a query reads are in the schema of the mapping's stores module
     });
 
     it('keeps its milestoning scheme with the columns it makes', () => {

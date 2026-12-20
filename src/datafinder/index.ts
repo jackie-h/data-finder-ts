@@ -34,7 +34,6 @@ export {
   exists,
   registerRunner,
   clearRunner,
-  getRunner,
   convertInputsAndSelect,
   convertInputsAndSelectForDateRange,
   DEFAULT_TIMEOUT_MS,
@@ -42,3 +41,7 @@ export {
 } from './runner';
 export { DatabricksConnect, type DatabricksConfig, DatabricksQueryError } from './databricks-runner';
 export { View, ViewDefinitionError, Refresh } from '../model/view';
+export {
+  Session, MappingRuntime, NoRuntimeError, AmbiguousRuntimeError, currentSession,
+  type Connection, type MappingStores,
+} from './session';
