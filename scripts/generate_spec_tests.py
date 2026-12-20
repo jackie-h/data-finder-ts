@@ -608,7 +608,7 @@ def spark_test(suite: str, banner: str, imports: dict[str, str], side_effects: s
         banner,
         "import { describe, it, beforeAll, afterAll } from 'vitest';",
         "import { SparkSeedTarget, registerSpark, sparkSession, type SparkRunner } from '../../spark-runner';",
-        "import { runExpectation } from '../../spec-harness';",
+        "import { runError, runExpectation } from '../../spec-harness';",
         "import { loadSuite } from '../../spec-suites';",
     ]
     header += [f"import {{ {import_name(name)} }} from '../{path}';" for name, path in sorted(imports.items())]
@@ -617,8 +617,8 @@ def spark_test(suite: str, banner: str, imports: dict[str, str], side_effects: s
     blocks = ''.join(
         f"describe({js_str(group)}, () => {{\n  const f = new {finder}();\n\n"
         f"  for (const c of {variable}) {{\n"
-        f"    (c.expected.skip === undefined && c.expected.skipSpark === undefined && c.expected.error === undefined ? it : it.skip)"
-        f"(c.name, () => runExpectation(c.query(f), runner, c.expected, 'spark'));\n  }}\n}});\n\n"
+        f"    (c.expected.skip === undefined && c.expected.skipSpark === undefined ? it : it.skip)"
+        f"(c.name, () => (c.expected.refusedByTypes !== undefined ? undefined : c.expected.error === undefined ? runExpectation(c.query(f), runner, c.expected, 'spark') : runError(() => c.query(f), c.expected, 'databricks')));\n  }}\n}});\n\n"
         for group, variable, finder in groups)
     setup = f"""
 const session = sparkSession();
