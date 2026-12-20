@@ -18,6 +18,8 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-declaration-merging': 'off',
       '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'with-single-extends' }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // a constructor that only passes its parameters to the base class is the base class's own
+      '@typescript-eslint/no-useless-constructor': 'error',
     },
   },
   {
