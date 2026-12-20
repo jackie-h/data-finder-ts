@@ -20,7 +20,7 @@ from model.relational import (
     ConcatOperation, CountAllOperation, DecimalConstantOperation, DoubleConstantOperation, InOperation,
     IntegerConstantOperation, IsNotNullOperation, IsNullOperation, LogicalOperation, NamedRelation, NoOperation,
     NotInOperation, NotOperation, QueryExpression, QuerySpecification, ScalarFunctionOperation, StringConstantOperation,
-    Table, TableAlias, UnionOperation, query_of,
+    Database, Table, TableAlias, UnionOperation, query_of,
 )
 from model.query_sets import merge_set_navigations
 from model.relational_mapping import Join, EmbeddedSetMapping
@@ -230,7 +230,7 @@ def _read_code(read) -> str:
     if (query := query_of(read)) is not None:
         return _query_constant(query)
     assert isinstance(read, Table), f"A query reads a table or a query, not {read!r}"
-    return f"new Table('{table_qualified_name(read)}', [])"
+    return f"new Table('{table_name_code(read)}', []{schema_kw(read)})"
 
 
 def _scheme_code(scheme) -> str:
@@ -338,13 +338,13 @@ def table_code(table) -> str:
     """TypeScript source that builds ``table`` in a generated finder."""
     if isinstance(table, TableAlias):
         return _query_constant(table)
-    qualified = table_qualified_name(table)
+    qualified = table_name_code(table)
     if table.milestoning_scheme is not None:
         milestoned = {c.name for c in _scheme_milestoning_columns(table)}
         columns = ", ".join(column_code(c) for c in table.columns if c.name not in milestoned)
-        return f"new MilestonedTable('{qualified}', [{columns}], {_scheme_columns_code(table)})"
+        return f"new MilestonedTable('{qualified}', [{columns}], {_scheme_columns_code(table)}{schema_kw(table)})"
     columns = ", ".join(column_code(c) for c in table.columns)
-    return f"new Table('{qualified}', [{columns}])"
+    return f"new Table('{qualified}', [{columns}]{schema_kw(table)})"
 
 
 def _scheme_milestoning_columns(table: Table) -> list:
@@ -410,6 +410,55 @@ def to_camel_case(name: str) -> str:
 
 def table_qualified_name(table) -> str:
     return table.qualified_name
+
+
+_SCHEMAS: dict = {}  # the schemas that the tables written so far are in, by data store and name: the mapping's stores module makes each once
+
+
+def _schema_key(table) -> str | None:
+    """How the stores module names the schema of a table, when the table is in a schema of a data store; none otherwise."""
+    schema = getattr(table, "schema", None)
+    if not isinstance(table, Table) or schema is None or schema.datastore is None:
+        return None
+    key = f"{schema.datastore.name}.{schema.name}"
+    _SCHEMAS[key] = schema
+    return key
+
+
+def table_name_code(table) -> str:
+    """The name a generated table is given: its own, when its schema is given as well (the qualified name is both), and otherwise the qualified name."""
+    return table.name if _schema_key(table) is not None else table_qualified_name(table)
+
+
+def schema_kw(table) -> str:
+    """The argument that gives a generated table the schema of the stores module that it is in (``, SCHEMAS['finance_db.trading']``), so that the data
+    store of the table is known; none for a table that is in no schema of a data store."""
+    key = _schema_key(table)
+    return "" if key is None else f", SCHEMAS[{key!r}]"
+
+
+def stores_module_name(mapping_name: str) -> str:
+    """The module of the data stores of a mapping, which its finders import: ``Finance Mapping`` has ``FinanceMappingStores``."""
+    return _mapping_to_filename(mapping_name).replace("Context.ts", "Stores")
+
+
+def stores_module_code(mapping_name: str) -> str:
+    """The module that has the name of the mapping and the schemas of its data stores, as the finders written so far use them: the finders hold the name of
+    the mapping, and the schema of each table says which data store it is in, so that a query is run on the connection of that store."""
+    stores = {schema.datastore.name: schema.datastore for schema in _SCHEMAS.values() if schema.datastore is not None}
+    lines = ["/** The data stores of the mapping, as its finders use them. */",
+             "import { DataCatalog, Database, Schema } from '@model/relational';", "",
+             f"export const MAPPING = {json.dumps(mapping_name)};", "", "export const DATA_STORES = {"]
+    for name, store in stores.items():
+        if isinstance(store, Database):
+            location = "" if store.location is None else f", {json.dumps(store.location)}"
+            lines.append(f"  {json.dumps(name)}: new Database({json.dumps(name)}{location}),")
+        else:
+            lines.append(f"  {json.dumps(name)}: new DataCatalog({json.dumps(name)}),")
+    lines += ["};", "", "export const SCHEMAS = {"]
+    for key, schema in _SCHEMAS.items():
+        lines.append(f"  {json.dumps(key)}: new Schema({json.dumps(schema.name)}, DATA_STORES[{json.dumps(schema.datastore.name)}]),")
+    return "\n".join(lines + ["};", ""])
 
 
 def flatten_embedded(join: Join) -> list:
@@ -646,6 +695,7 @@ def generate(mapping: Mapping, output_directory: str):
     context_template = environment.get_template('context_template.txt')
 
     os.makedirs(output_directory, exist_ok=True)
+    _SCHEMAS.clear()
 
     class_module_map = {}
     class_module_map_base = {}
@@ -678,6 +728,9 @@ def generate(mapping: Mapping, output_directory: str):
         to_ts_name=to_ts_name,
         to_camel_case=to_camel_case,
         table_qualified_name=table_qualified_name,
+        table_name_code=table_name_code,
+        schema_kw=schema_kw,
+        stores_module=stores_module_name(mapping.name),
         owner_code=owner_code,
         description_code=description_code,
         get_used_attr_types=get_used_attr_types,
@@ -725,6 +778,8 @@ def generate(mapping: Mapping, output_directory: str):
         print(f'... wrote {metadata_filename}')
 
     if has_queries(mapping):
+        definitions = query_definitions(mapping)
+        stores_import = f"import {{ SCHEMAS }} from './{stores_module_name(mapping.name)}';\n" if "SCHEMAS[" in definitions else ""
         with open(os.path.join(output_directory, queries_module + '.ts'), mode='w', encoding='utf-8') as f:
             f.write(
                 "import {\n  AggregateOperation, AggregateOperator, Alias, ArithmeticOperation, ArithmeticOperator, BooleanConstantOperation,\n"
@@ -734,7 +789,12 @@ def generate(mapping: Mapping, output_directory: str):
                 "  JoinOperation, MilestoningScheme, QuerySpecification, ScalarFunction, ScalarFunctionOperation, StringConstantOperation, Table, TableAlias,\n"
                 "  UnionOperation,\n} from '@model/relational';\n"
                 "import {\n  BiTemporalColumns, BusinessDateAndProcessingTemporalColumns, BusinessDateRangeColumns, ProcessingTemporalColumns,\n"
-                "  SingleBusinessDateColumn, SingleProcessingDatetimeColumn,\n} from '@model/milestoning';\n\n"
+                "  SingleBusinessDateColumn, SingleProcessingDatetimeColumn,\n} from '@model/milestoning';\n" + stores_import + "\n"
                 "/** The queries the classes of the mapping are mapped to: each is built where this module is imported. */\n"
-                + query_definitions(mapping) + "\n")
+                + definitions + "\n")
         print(f'... wrote {queries_module}.ts')
+
+    stores_filename = stores_module_name(mapping.name) + '.ts'
+    with open(os.path.join(output_directory, stores_filename), mode='w', encoding='utf-8') as f:
+        f.write(stores_module_code(mapping.name))
+        print(f'... wrote {stores_filename}')

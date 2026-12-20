@@ -5,7 +5,7 @@
  * sub-selects, and the stages of distinct, sort, limit and offset. It writes no SQL: `sql-generator` turns the query into the string.
  */
 import { Attribute, Comparand } from './attribute';
-import { pyList, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias } from '../model/relational';
+import { pyList, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias, QueryExpression, UnionOperation, storesOf } from '../model/relational';
 import { BusinessDateAndProcessingTemporalColumns, BusinessDateRangeColumns, type ProcessingRangeColumns, MilestoningColumns, SingleBusinessDateColumn, SingleProcessingDatetimeColumn, AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { View, ViewDefinitionError } from '../model/view';
 import { DateAttribute, DateTimeAttribute } from './typed-attributes';
@@ -1014,3 +1014,28 @@ export function checkViewJoins(view: View): void {
   }
 }
 
+
+/**
+ * The names of the data stores of the tables a query reads, in the order they are first met: its table, the relations it joins, and those its expressions
+ * read through (the steps of a navigation, and the queries that stand for the steps it only asks the existence of). A table made by hand, outside a
+ * mapping, has none.
+ */
+export function storesRead(query: QueryExpression): string[] {
+  const found: string[] = [];
+  const add = (stores: string[]): void => { for (const store of stores) if (!found.includes(store)) found.push(store); };
+  if (query instanceof UnionOperation) {
+    add(storesRead(query.left));
+    add(storesRead(query.right));
+    return found;
+  }
+  if (!(query instanceof QuerySpecification)) return found;
+  const sorts = query instanceof OrderedQuerySpecification ? query.orderBy.map(s => s.column) : [];
+  const nodes = withAncestors(requiredJoinNodes([...query.columns, query.filter, ...query.groupBy, query.having, ...sorts]));
+  for (const relation of [query.table, ...query.joins.map(j => j.target), ...nodes.map(node => node.join.target)]) {
+    add(storesOf(relation));
+    // a query read as a relation (a step of a result, a join of two) reads the stores of the query itself
+    if (relation instanceof TableAlias && relation.relation instanceof QueryExpression && relation.reads.length === 0) add(storesRead(relation.relation));
+  }
+  for (const sub of query.subSelects.values()) add(storesRead(sub));
+  return found;
+}

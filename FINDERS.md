@@ -9,7 +9,10 @@ import { registerRunner } from 'data-finder-ts/datafinder/runner';
 import { AccountFinder } from './generated/AccountFinder';
 import { TradeFinder } from './generated/TradeFinder';
 
-registerRunner(myRunner); // register once at app startup
+registerRunner(myRunner); // register once at app startup: a session of one runtime that serves any mapping
+// to keep a runner for each environment, or to run on two at once, use a Session:
+//   new Session(new MappingRuntime('qa', FinanceMappingStores, qaRunner), new MappingRuntime('uat', FinanceMappingStores, uatRunner));
+//   await trade.findAll([...]).using('uat').toRows();   // or session.each(runtime => query.using(runtime).toRows())
 ```
 
 ## Query

@@ -1,6 +1,7 @@
 import { Attribute, Comparand } from './attribute';
 import { querySqlToString, viewSqlToString, viewStatements } from './sql-generator';
-import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, taken, withClauses } from './sql-query-builder';
+import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, storesRead, taken, withClauses } from './sql-query-builder';
+import { MappingRuntime, Session, currentSession, runnerFor, runtimeNamed } from './session';
 import { BooleanAttribute, typedAttribute } from './typed-attributes';
 import { Refresh, View, ViewDefinitionError } from '../model/view';
 import { AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
@@ -83,6 +84,9 @@ export interface QueryRunner {
     processingDatetimeTo?: Date | null,
   ): Promise<Row[]>;
 
+  /** Release what the runner holds (a connection). A runner that holds none leaves this out; a runtime closes only the runners it made. */
+  close?(): Promise<void> | void;
+
   /** Create the view on the backend, replacing any existing view of that name. A runner that cannot, leaves this out. */
   /** Create the view, or replace the view of that name, with the comments of its columns when `comments` is set. */
   createView?(view: View, comments?: boolean): Promise<void>;
@@ -91,13 +95,30 @@ export interface QueryRunner {
   selectView?(view: View, orderBy?: string[], timeoutMs?: number): Promise<Row[]>;
 }
 
-let _runner: QueryRunner | null = null;
+/**
+ * Make `runner` the one that every query runs on: a session of one runtime, that serves any mapping. It is a shorthand for
+ * `new Session(new MappingRuntime('default', undefined, runner))`, and replaces the current session; use a `Session` to keep a runner for each
+ * mapping, or for each environment, or to run two queries on two runners at once.
+ */
+export function registerRunner(runner: QueryRunner): void {
+  new Session(new MappingRuntime('default', undefined, runner));
+}
 
-export function registerRunner(runner: QueryRunner): void { _runner = runner; }
-export function clearRunner(): void { _runner = null; }
-export function getRunner(): QueryRunner {
-  if (!_runner) throw new Error('No query runner registered. Call registerRunner() first.');
-  return _runner;
+/** Close the current session, so that no query has a runner. */
+export function clearRunner(): void {
+  void currentSession()?.close();
+}
+
+/**
+ * The runner a query runs on: the connection of the data store it reads, in the runtime it was given or else the one that serves its mapping. A query
+ * that reads more than one data store is refused, as the rows of two stores cannot be read by one SELECT.
+ */
+function runnerOf(query: QuerySpecification, mapping: string | undefined, using: MappingRuntime | undefined): Promise<QueryRunner> {
+  const stores = storesRead(query);
+  if (stores.length > 1) {
+    return Promise.reject(new Error(`A query that reads tables of more than one data store (${stores.join(', ')}) is not supported yet`));
+  }
+  return runnerFor(mapping, stores, using);
 }
 
 /**
@@ -252,6 +273,8 @@ export class FinderResult {
   private _query!: OrderedQuerySpecification;
   private _timeoutMs: number = DEFAULT_TIMEOUT_MS;
   private _alias!: TableAlias;
+  private _mapping?: string;
+  private _using?: MappingRuntime;
 
   constructor(
     businessDate: Date | null,
@@ -262,7 +285,10 @@ export class FinderResult {
     businessDateTo: Date | null = null,
     processingDatetimeTo: Date | null = null,
     query?: OrderedQuerySpecification,
+    /** The name of the mapping the finder is generated from, which says which runtime runs the query. */
+    mapping?: string,
   ) {
+    this._mapping = mapping;
     this._start(query ?? buildQuerySpecification(
       businessDate, processingDatetime, columns, table as unknown as Relation, op, [], [], undefined, businessDateTo, false, undefined, undefined,
       processingDatetimeTo));
@@ -290,6 +316,8 @@ export class FinderResult {
     const result = Object.create(FinderResult.prototype) as FinderResult;
     // a change to the same select shows the columns of this result, so it is the same relation
     result._start(query, this._timeoutMs, query.table === this._query.table ? this._alias.name : undefined);
+    result._mapping = this._mapping;
+    result._using = this._using;
     return result;
   }
 
@@ -688,7 +716,18 @@ export class FinderResult {
     const projection = q.columns.map(column => (column instanceof Alias ? column : new Alias(column, columnName(column))));
     const view = new ViewDefinition(name, schema, q.table, projection, q.filter, [...q.groupBy]);
     checkViewJoins(view);
+    view.mapping = this._mapping;
     return view;
+  }
+
+  /**
+   * This result run on a runtime of the session, given or by its name, where several serve the mapping of the finder: `rows.using('uat').toRows()`.
+   * The result is a new one; this one is as it was.
+   */
+  using(runtime: MappingRuntime | string): FinderResult {
+    const result = this._then(this._query);
+    result._using = runtimeNamed(runtime);
+    return result;
   }
 
   /** The query as SQL, in Postgres unless a dialect is given: `toSql('databricks')`. Nothing is run. */
@@ -699,7 +738,8 @@ export class FinderResult {
   async toRows(): Promise<Row[]> {
     const q = this._query;
     const a = this._asOf;
-    return getRunner().select(
+    const runner = await runnerOf(q, this._mapping, this._using);
+    return runner.select(
       a.businessDate, a.processingDatetime, q.columns as (Attribute | RelationalOperationElement)[], q.table as unknown as QueryTarget, q.filter,
       q.orderBy, q.groupBy, q.limit, this._timeoutMs, a.businessDateTo, q.distinct, q.offset, q.having, a.processingDatetimeTo);
   }
@@ -707,6 +747,9 @@ export class FinderResult {
 
 /** A relational View that can render itself as DDL and be read back through a ViewResult. */
 export class ViewDefinition extends View {
+  /** The name of the mapping the view's finder is generated from, which says which runtime creates and reads it. */
+  mapping?: string;
+
   /** `CREATE OR REPLACE VIEW` DDL, in Postgres or transpiled to `dialect` (e.g. 'databricks'). */
   toSql(dialect: DialectName | SqlDialect = 'postgres'): string {
     if (this.refresh !== undefined) throw new Error("A materialized view is written for a backend: use the runner's statements (`result().toSql(dialect)`)");
@@ -718,12 +761,14 @@ export class ViewDefinition extends View {
    * materialized views, or none refreshed so, refuses it when the DDL is written.
    */
   materialized(refresh: Refresh = Refresh.manual()): ViewDefinition {
-    return new ViewDefinition(this.name, this.schema, this.table, this.projection, this.filter, [...this.declaredGroupBy], refresh);
+    const view = new ViewDefinition(this.name, this.schema, this.table, this.projection, this.filter, [...this.declaredGroupBy], refresh);
+    view.mapping = this.mapping;
+    return view;
   }
 
   /** The view's rows, read by creating it on the registered runner's backend. */
   result(comments: boolean = false): ViewResult {
-    return new ViewResult(this, comments);
+    return new ViewResult(this, comments, this.mapping);
   }
 }
 
@@ -741,7 +786,15 @@ export class ViewResult {
   private _timeoutMs: number = DEFAULT_TIMEOUT_MS;
 
   /** `comments` gives each column that has a description its COMMENT, from the description of its alias or else of the property it is. */
-  constructor(private readonly _view: View, private readonly _comments: boolean = false) {}
+  constructor(private readonly _view: View, private readonly _comments: boolean = false, private readonly _mapping?: string) {}
+
+  private _using?: MappingRuntime;
+
+  /** This view read on a runtime of the session, given or by its name, where several serve the mapping. */
+  using(runtime: MappingRuntime | string): this {
+    this._using = runtimeNamed(runtime);
+    return this;
+  }
 
   orderBy(...columns: string[]): this {
     const unknown = columns.filter(c => !this._view.columnNames().includes(c));
@@ -763,7 +816,7 @@ export class ViewResult {
   }
 
   async toRows(): Promise<Row[]> {
-    const runner = getRunner();
+    const runner = await runnerOf(this._view, this._mapping, this._using);
     if (runner.createView === undefined || runner.selectView === undefined) {
       throw new Error('The registered runner does not support views: it has no createView and selectView');
     }
@@ -829,6 +882,7 @@ export function convertInputsAndSelect(
   columns: (Attribute | RelationalOperationElement)[],
   table: QueryTarget,
   op: RelationalOperationElement | BooleanAttribute = new NoOperation(),
+  mapping?: string,
 ): FinderResult {
   return new FinderResult(
     convertDate(businessDate),
@@ -836,6 +890,7 @@ export function convertInputsAndSelect(
     columns,
     table,
     conditionOf(op),
+    null, null, undefined, mapping,
   );
 }
 
@@ -846,6 +901,7 @@ export function convertInputsAndSelectForDateRange(
   columns: (Attribute | RelationalOperationElement)[],
   table: QueryTarget,
   op: RelationalOperationElement | BooleanAttribute = new NoOperation(),
+  mapping?: string,
 ): FinderResult {
   if (businessDateFrom == null) throw new Error('A date range needs the business date it starts at');
   if (businessDateTo == null) throw new Error('A date range needs the business date it ends at');
@@ -861,6 +917,7 @@ export function convertInputsAndSelectForDateRange(
     table,
     conditionOf(op),
     convertDate(businessDateTo),
+    null, undefined, mapping,
   );
 }
 
@@ -871,6 +928,7 @@ export function convertInputsAndSelectForProcessingRange(
   columns: (Attribute | RelationalOperationElement)[],
   table: QueryTarget,
   op: RelationalOperationElement | BooleanAttribute = new NoOperation(),
+  mapping?: string,
 ): FinderResult {
   if (processingFrom == null) throw new Error('processingFrom is required for findForProcessingRange');
   if (processingTo == null) throw new Error('processingTo is required for findForProcessingRange');
@@ -882,5 +940,6 @@ export function convertInputsAndSelectForProcessingRange(
     conditionOf(op),
     null,
     convertProcessingDate(processingTo),
+    undefined, mapping,
   );
 }

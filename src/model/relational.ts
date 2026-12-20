@@ -886,6 +886,20 @@ export function schemaOf(relation: Relation | undefined): Schema | undefined {
   return tablesReadBy(relation).find(t => t.schema !== undefined)?.schema;
 }
 
+/**
+ * The names of the data stores a relation reads, in the order they are first met: a table's schema's, and for a query a class is mapped to the stores of
+ * the tables it reads. A table that is in no schema of a data store (one made by hand) names none.
+ */
+export function storesOf(relation: Relation | undefined): string[] {
+  const found: string[] = [];
+  const tables = relation instanceof Table ? [relation] : relation instanceof TableAlias && relation.relation instanceof Table ? [relation.relation] : tablesReadBy(relation);
+  for (const table of tables) {
+    const name = table.schema?.datastore?.name;
+    if (name !== undefined && !found.includes(name)) found.push(name);
+  }
+  return found;
+}
+
 /** ANSI SQL's join types: `inner`, and the outer joins `left`, `right` and `full`, which keep the rows that find no match. */
 export enum JoinKind {
   INNER = 'inner',
