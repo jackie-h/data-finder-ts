@@ -707,8 +707,6 @@ export class Database extends DataStore {
 }
 
 export class DataCatalog extends DataStore {
-  constructor(name: string) { super(name); }
-
   namespace(schemaName: string): string { return `${this.name}.${schemaName}`; }
 }
 
