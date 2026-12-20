@@ -41,8 +41,19 @@ jobs:
       - name: Build library (tsup)
         run: npm run build:lib
 
-      - name: Run tests
-        run: npm test
+      - name: Run tests, with coverage of src/
+        run: npm run test:coverage
+
+      - name: Show the coverage on the run
+        if: always()
+        run: node scripts/coverage-summary.mjs coverage "Coverage of src/" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage
+          if-no-files-found: error
 
   spark:
     name: Spark specs
