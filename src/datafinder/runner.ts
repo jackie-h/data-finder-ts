@@ -3,7 +3,7 @@ import { querySqlToString, viewSqlToString, viewStatements } from './sql-generat
 import { ClauseChanges, acceptsGroupBy, buildQuerySpecification, checkViewJoins, columnName, columnOf, columnType, dropped, labelled, madeDistinct, relationNumber, sortedBy, stage, taken, withClauses } from './sql-query-builder';
 import { BooleanAttribute, typedAttribute } from './typed-attributes';
 import { Refresh, View, ViewDefinitionError } from '../model/view';
-import { AsOf, MilestonedTable, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
+import { AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { DialectName, SqlDialect } from './dialect';
 import {
   Alias,
@@ -122,7 +122,7 @@ function attributes(alias: TableAlias): Map<string, Attribute> {
 export type ResultRow = Record<string, any>;
 
 function rowOf(columns: ReadonlyMap<string, unknown>): ResultRow {
-  return new Proxy({} as ResultRow, {
+  return new Proxy({}, {
     get(_target, name) {
       if (typeof name !== 'string') return undefined;
       const column = columns.get(name);
@@ -172,10 +172,10 @@ export class GroupedRows {
   private _keysOf(row: ResultRow, names?: Map<unknown, string>): (Attribute | Alias)[] {
     const keys: (Attribute | Alias)[] = [];
     for (const key of this._functions) {
-      const found = key(row);
-      for (let one of (Array.isArray(found) ? found : [found as Attribute | Alias])) {
+      const found = key(row) as Attribute | Alias | (Attribute | Alias)[];
+      for (let one of (Array.isArray(found) ? found : [found])) {
         const name = names?.get(one);
-        if (name !== undefined) one = new Alias(one as RelationalOperationElement, name);
+        if (name !== undefined) one = new Alias(one, name);
         keys.push(one);
       }
     }
@@ -226,7 +226,7 @@ export class GroupedRows {
     }
     const keys = this._keysOf(result.row());
     const aggregates = this._aggregatesOf(result.row(), keys, columns);
-    return result.step([...keys, ...aggregates], undefined, keys.map(key => (key instanceof Alias ? key.element : key)) as Comparand[]);
+    return result.step([...keys, ...aggregates], undefined, keys.map(key => (key instanceof Alias ? key.element : key)));
   }
 }
 
@@ -407,7 +407,7 @@ export class FinderResult {
   /** @internal This result's rows grouped by `keys`, with `aggregates` over each group, in its own select. */
   grouped(keys: (Attribute | Alias)[], aggregates: Alias[]): FinderResult {
     return this._then(withClauses(this._query, {
-      columns: [...keys, ...aggregates], groupBy: keys.map(key => (key instanceof Alias ? key.element : key)) as Comparand[],
+      columns: [...keys, ...aggregates], groupBy: keys.map(key => (key instanceof Alias ? key.element : key)),
     }));
   }
 
@@ -434,7 +434,7 @@ export class FinderResult {
     }
     const together = (row: ResultRow): Operation | undefined => {
       let op: Operation | undefined;
-      for (const condition of conditions) op = op === undefined ? conditionOf(condition(row)) as Operation : op.and(condition(row)) as Operation;
+      for (const condition of conditions) op = op === undefined ? conditionOf<Operation>(condition(row)) : op.and(condition(row));
       return op;
     };
     const shown = this.shown();
@@ -450,7 +450,7 @@ export class FinderResult {
       const op = this.tryFolded(() => together(rowOf(grouped)));
       if (op !== undefined) {   // a condition of the groups is a HAVING of the select that groups, not a select over it
         const asked = this._query.having;
-        return this._folded({ having: asked === undefined ? op : asked.and(op) as Operation });
+        return this._folded({ having: asked === undefined ? op : asked.and(op) });
       }
     }
     return this.step([...this.relation().attributes.values()], together(this.row()));
@@ -541,7 +541,7 @@ export class FinderResult {
     if ((keys as Comparand[]).some(k => k instanceof RelationalOperationElement && containsAggregate(k))) {
       throw new Error('A group by must be of columns, not of an aggregate: group by the column, and filter by the aggregate with a having condition');
     }
-    return this._then(withClauses(this._read('group by'), { groupBy: (keys as Comparand[]).map(a => this._own(a) as Comparand) }));
+    return this._then(withClauses(this._read('group by'), { groupBy: (keys as Comparand[]).map(a => this._own<Comparand>(a)) }));
   }
 
   /**
@@ -585,7 +585,7 @@ export class FinderResult {
    * Rows that are already dropped or taken are ordered after that, as a step over them.
    */
   orderBy(...given: SortOperation[]): FinderResult {
-    const sorts = given.map(s => new SortOperation(this._own(s.column) as RelationalOperationElement, s.direction, s.nullsFirst));
+    const sorts = given.map(s => new SortOperation(this._own<RelationalOperationElement>(s.column), s.direction, s.nullsFirst));
     const source = this._query.table;
     if (source instanceof TableAlias && source.name.startsWith('relation')) {   // a step over a result, not over a mapped query
       for (const sort of sorts) {
@@ -647,7 +647,7 @@ export class FinderResult {
   having(...conditions: (Operation | ReadsAsCondition)[]): FinderResult {
     const read = this._read('having');
     let having = read.having;
-    for (const condition of conditions) having = having === undefined ? conditionOf(condition) as Operation : having.and(condition) as Operation;
+    for (const condition of conditions) having = having === undefined ? conditionOf<Operation>(condition) : having.and(condition);
     return this._then(withClauses(read, { having }));
   }
 
@@ -701,7 +701,7 @@ export class FinderResult {
     const a = this._asOf;
     return getRunner().select(
       a.businessDate, a.processingDatetime, q.columns as (Attribute | RelationalOperationElement)[], q.table as unknown as QueryTarget, q.filter,
-      q.orderBy, q.groupBy as Comparand[], q.limit, this._timeoutMs, a.businessDateTo, q.distinct, q.offset, q.having, a.processingDatetimeTo);
+      q.orderBy, q.groupBy, q.limit, this._timeoutMs, a.businessDateTo, q.distinct, q.offset, q.having, a.processingDatetimeTo);
   }
 }
 

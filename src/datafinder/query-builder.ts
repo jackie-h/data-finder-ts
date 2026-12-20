@@ -169,7 +169,7 @@ export function buildQuery(finder: unknown, metadata: MappingMetadata, spec: Que
 
   let condition: Operation = new NoOperation();
   const filters = (spec.where ?? []).map(f => filterOperation(f, attributeAt(f.path)));
-  for (const op of filters) condition = condition instanceof NoOperation ? op : condition.and(op) as Operation;
+  for (const op of filters) condition = condition instanceof NoOperation ? op : condition.and(op);
 
   const dynamicRoot = finder as Dynamic;
   let result = (root.dates === null
@@ -205,12 +205,12 @@ function filterOperation(f: FilterSpec, target: { attribute: Attribute; type: Pr
   const method = attribute as unknown as Dynamic;
   if (info.values === 0) return method[f.op]() as Operation;
   if (info.values === 'many') {
-    const list = Array.isArray(f.value) ? f.value : String(f.value ?? '').split(',').map(v => v.trim()).filter(v => v !== '');
+    const list = Array.isArray(f.value) ? f.value : (typeof f.value === 'string' ? f.value : String(f.value as number | boolean | undefined ?? '')).split(',').map(v => v.trim()).filter(v => v !== '');
     if (list.length === 0) throw new QuerySpecError(`${f.op} needs at least one value`);
     return method[f.op](list.map(v => coerce(type, v))) as Operation;
   }
   if (f.op === 'between') {
-    return (method.gte(coerce(type, f.value)) as Operation).and(method.lte(coerce(type, f.value2)) as Operation) as Operation;
+    return (method.gte(coerce(type, f.value)) as Operation).and(method.lte(coerce(type, f.value2)) as Operation);
   }
   return method[f.op](coerce(type, f.value)) as Operation;
 }

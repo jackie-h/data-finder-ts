@@ -144,7 +144,7 @@ export interface ReadsAsCondition {
  */
 export function conditionOf<T extends RelationalOperationElement>(condition: T | ReadsAsCondition): T | Operation {
   // anything else is not a condition, and what takes it in says so
-  return condition !== null && typeof condition === 'object' && 'asCondition' in condition ? condition.asCondition() : condition as T;
+  return condition !== null && typeof condition === 'object' && 'asCondition' in condition ? condition.asCondition() : condition;
 }
 
 export abstract class Operation extends RelationalOperationElement implements Aliasable {
@@ -664,7 +664,7 @@ export class Column extends RelationalOperationElement {
   ) {
     super();
     if (typeof owner === 'string') {
-      throw new TypeError(`A column is owned by a Relation, not by the name '${owner}': give the table`);
+      throw new TypeError(`A column is owned by a Relation, not by the name '${String(owner)}': give the table`);
     }
     this.owner = owner;
     this.nullable = nullable && !primaryKey;
@@ -942,7 +942,9 @@ export class JoinOperation {
     filter?: RelationalOperationElement,
   ) {
     this.filter = filter;
-    for (const column of this.columns()) column.ownerRelation; // a column that belongs to no relation can't say which side it is on
+    // reading it throws for a column that belongs to no relation, which can't say which side it is on
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+    for (const column of this.columns()) column.ownerRelation;
   }
 
   /**
@@ -960,7 +962,8 @@ export class JoinOperation {
   /** The table that is joined: the target, or what the target is an alias of; a query that is joined is itself. */
   get table(): Table | TableAlias {
     const target = this.target instanceof TableAlias && this.target.relation instanceof Table ? this.target.relation : this.target;
-    if (!(target instanceof Table || target instanceof TableAlias)) throw new Error(`Not a table: ${String(target)}`);
+    if (!(target instanceof Table || target instanceof TableAlias)) // eslint-disable-next-line @typescript-eslint/no-base-to-string -- the target is never a Table or TableAlias here, and its text is for the message
+    throw new Error(`Not a table: ${String(target)}`);
     return target;
   }
 
@@ -1486,7 +1489,7 @@ export abstract class Aggregates<A extends AggregateOperation = UntypedAggregate
   aggregateKind(): AggregateConstructor<A> { return UntypedAggregateOperation as unknown as AggregateConstructor<A>; }
 
   private _aggregate<R extends AggregateOperation>(kind: AggregateConstructor<R>, operator: AggregateOperator, label: string): R {
-    return new kind(this as unknown as RelationalOperationElement, operator, label + ' Expression');
+    return new kind(this, operator, label + ' Expression');
   }
 
   /** Sum of the values in the group. */
@@ -1534,9 +1537,9 @@ export abstract class Extremes<A extends AggregateOperation> {
   abstract aggregateKind(): AggregateConstructor<A>;
 
   /** Smallest value in the group. */
-  min(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MIN, 'Min Expression'); }
+  min(): A { return new (this.aggregateKind())(this, AggregateOperator.MIN, 'Min Expression'); }
   /** Largest value in the group. */
-  max(): A { return new (this.aggregateKind())(this as unknown as RelationalOperationElement, AggregateOperator.MAX, 'Max Expression'); }
+  max(): A { return new (this.aggregateKind())(this, AggregateOperator.MAX, 'Max Expression'); }
 }
 
 /** The methods of a quantile that SQL can write. */
@@ -1580,11 +1583,11 @@ export function quantileOperation<A extends AggregateOperation>(
 export abstract class BooleanAggregates {
   /** True for a group where every row satisfies the condition. */
   all(): BooleanAggregateOperation {
-    return new BooleanAggregateOperation(this as unknown as RelationalOperationElement, AggregateOperator.BOOL_AND, 'All Expression');
+    return new BooleanAggregateOperation(this, AggregateOperator.BOOL_AND, 'All Expression');
   }
   /** True for a group where at least one row satisfies the condition. */
   any(): BooleanAggregateOperation {
-    return new BooleanAggregateOperation(this as unknown as RelationalOperationElement, AggregateOperator.BOOL_OR, 'Any Expression');
+    return new BooleanAggregateOperation(this, AggregateOperator.BOOL_OR, 'Any Expression');
   }
 }
 
@@ -1595,7 +1598,7 @@ export abstract class BooleanAggregates {
 export function applyMixins(derived: { prototype: object }, bases: { prototype: object }[]): void {
   for (const base of bases) {
     // a base's own methods, then those of the classes it extends: a method of the nearer class wins
-    for (let proto: object | null = base.prototype; proto !== null && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+    for (let proto: object | null = base.prototype; proto !== null && proto !== Object.prototype; proto = Object.getPrototypeOf(proto) as object | null) {
       for (const name of Object.getOwnPropertyNames(proto)) {
         if (name === 'constructor' || Object.prototype.hasOwnProperty.call(derived.prototype, name)) continue;
         Object.defineProperty(derived.prototype, name, Object.getOwnPropertyDescriptor(proto, name)!);
@@ -1717,6 +1720,7 @@ export type AggregateOfKind<K extends NumberKind> =
   : UntypedAggregateOperation;
 
 /** What an expression of kind `K` is compared with: numbers, whatever the kind; anything if it is not known. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a number of a kind that is not known is compared with anything
 export type NumberOf<K extends NumberKind> = 'unknown' extends K ? any : number;
 
 /** `left operator right` on numbers, e.g. `price * quantity`. */
@@ -1828,6 +1832,7 @@ applyMixins(DateDiffOperation, [Equatable, Orderable]);
 export interface DateTruncOperation extends Equatable<DateValue>, Orderable<DateValue> {}
 applyMixins(DateTruncOperation, [Equatable, Orderable]);
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- an aggregate of a type that is not known is compared with anything
 export interface UntypedAggregateOperation extends Arithmetic<'unknown'>, Equatable<any>, Orderable<any>, StringPredicates {}
 applyMixins(UntypedAggregateOperation, [Arithmetic, Equatable, Orderable, StringPredicates]);
 

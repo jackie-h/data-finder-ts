@@ -7,8 +7,8 @@ import { Attribute } from './attribute';
 import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, BooleanConstantOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
 import { milestoningColumnsOf } from '../model/milestoning';
 import { POSTGRES } from './dialect';
-import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, askedWithDates, mapOperation, reachesToMany, DISTINCT, taken, unaliased } from './sql-query-builder';
-import { queryToString, GUARDED_COMPARISONS, withIntegerOperands, over, sqlOperationToString, sqlConditionToString } from './sql-strings';
+import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, askedWithDates, mapOperation, reachesToMany, unaliased } from './sql-query-builder';
+import { GUARDED_COMPARISONS, withIntegerOperands, sqlOperationToString } from './sql-strings';
 
 /** The key of the join that a node has for what the query reads outside its WHERE, where the node is joined twice. */
 class ProjectionJoin {
@@ -143,7 +143,7 @@ export class QueryPlanner {
     const aggregates = query.columns.filter(containsAggregate);
     if (aggregates.length === 0) return [];
     const perRoot = query.table instanceof Table && aggregates.some(reachesToMany);
-    const keys = perRoot ? (query.table as Table).columns.filter(c => c.primaryKey).map(c => this._rewriteOperation(c)) : [];
+    const keys = perRoot ? (query.table).columns.filter(c => c.primaryKey).map(c => this._rewriteOperation(c)) : [];
     const grouped = query.columns
       .map((column, i) => ({ column, shown: this._select[i] }))
       .filter(({ column }) => !containsAggregateOrWindow(column) && !(unaliased(column) instanceof ConstantOperation))
@@ -380,7 +380,7 @@ export class QueryPlanner {
       }
       this._select.push(new Alias(new TableAliasColumn(column, ta), col.displayName()));
     } else if (col instanceof WindowFunctionOperation) {
-      const rewritten = this._rewriteOperation(col) as WindowFunctionOperation;
+      const rewritten = this._rewriteOperation(col);
       let alias: string;
       if (col.displayName) {
         alias = col.displayName;
@@ -427,7 +427,7 @@ export class QueryPlanner {
       // a function of a constant or of an expression: rewritten as a whole
       this._select.push(new Alias(this._rewriteOperation(col), col.displayName ?? 'Expression'));
     } else if (col instanceof DateExtractOperation || col instanceof DateArithmeticOperation) {
-      const colNested = this._resolve(findColumn(col as RelationalOperationElement));
+      const colNested = this._resolve(findColumn(col));
       const node = colNested.parent;
       let ta: TableAlias;
       if (node !== undefined) {
@@ -436,7 +436,7 @@ export class QueryPlanner {
         ta = this._tableAliasForTable(colNested.column.ownerRelation);
         this._addFrom(ta);
       }
-      const alias = (col as DateExtractOperation).displayName ?? findColumn(col as RelationalOperationElement).column.name;
+      const alias = (col as DateExtractOperation).displayName ?? findColumn(col).column.name;
       let aliasedOp: RelationalOperationElement;
       if (col instanceof DateExtractOperation) {
         aliasedOp = new DateExtractOperation(new TableAliasColumn(colNested.column, ta), col.part);
@@ -539,7 +539,7 @@ export class QueryPlanner {
     const queryFilter = targetAlias.relation instanceof OrderedQuerySpecification ? undefined : this._joinFilters.get(node);
     const filterOp = this._subSelects.has(node) ? undefined
       : join.filter !== undefined && queryFilter !== undefined
-        ? new LogicalOperation(join.filter as Operation, LogicalOperator.AND, queryFilter)
+        ? new LogicalOperation(join.filter, LogicalOperator.AND, queryFilter)
         : join.filter ?? queryFilter;
     const condition = this._condition(this._sided(join.operation, node));
     this._join.push(new JoinOperation(join.name, targetAlias, condition, join.kind, filterOp === undefined ? undefined : this._condition(filterOp)));
@@ -649,6 +649,7 @@ export class QueryPlanner {
       return op;
     }
     if (op instanceof ArithmeticOperation) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- an arithmetic of any kind of number
       return withIntegerOperands(new ArithmeticOperation(this._correlateAggregates(op.left), op.operator, this._correlateAggregates(op.right), op.displayName), op);
     }
     if (op instanceof ScalarFunctionOperation && op.element instanceof RelationalOperationElement) {

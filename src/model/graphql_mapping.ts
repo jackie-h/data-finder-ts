@@ -109,7 +109,7 @@ export function parseFieldPath(path: string): PathSegment[] {
     let content: Record<string, unknown> = {};
     if (path[i] === '{') {
       const end = endOfJsonObject(path, i);
-      content = JSON.parse(path.slice(i, end));
+      content = JSON.parse(path.slice(i, end)) as Record<string, unknown>;
       i = end;
     }
     const filters: Record<string, unknown> = {};

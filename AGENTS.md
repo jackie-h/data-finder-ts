@@ -27,6 +27,7 @@ uv sync                                               # install Python deps (fir
 
 npm test                                              # run all tests
 npm run build                                         # tsc type-check
+npm run lint                                          # eslint (typescript-eslint, type-checked rules) of src/ and the hand-written tests; the generated finders and specs need generating first
 npx vitest run tests/having.test.ts                   # run a single test file
 
 # Regenerate TypeScript finders from all the example mappings of data-finder-specs

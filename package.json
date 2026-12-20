@@ -96,6 +96,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "lint": "eslint src tests",
     "build:lib": "tsup",
     "pretest": "npm run generate:specs",
     "test": "vitest run",
@@ -114,12 +115,15 @@
   },
   "devDependencies": {
     "@duckdb/node-api": "^1.5.3-r.1",
+    "@eslint/js": "^9.39.5",
     "@types/node": "^24.13.2",
     "@vitest/coverage-v8": "^2.1.9",
+    "eslint": "^9.39.5",
     "graphql": "^16.14.0",
     "ts-spark-connector": "^3.5.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^2.1.9"
   },
   "engines": {

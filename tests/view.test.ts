@@ -33,7 +33,7 @@ const OWNER_MID = new Table('mid', []);
 const OWNER_LEAF = new Table('leaf', []);
 
 const alias = (name: string, owner: Table = OWNER_ROOT, node?: JoinTreeNodeOperation) => new StringAttribute(name, name, 'VARCHAR', owner, node).alias(name);
-const columnNames = (expressions: readonly unknown[]) => expressions.filter(e => e instanceof Column).map(e => (e as Column).name);
+const columnNames = (expressions: readonly unknown[]) => expressions.filter(e => e instanceof Column).map(e => (e).name);
 const sumOf = (name: string, as: string) => new Alias(new AggregateOperation(new Column(name, 'DOUBLE', OWNER_ROOT), AggregateOperator.SUM), as);
 
 function node(child: Table, name = 'Child'): JoinTreeNodeOperation {

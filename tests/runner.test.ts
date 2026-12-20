@@ -27,7 +27,7 @@ describe('date range', () => {
   // range_jan15_only, range_before_data, range_jan15_jan16_before_update); a range with no start, no end or dates in another format are specced too
   // (a_date_range_with_no_start ...)
   it('a table with a processing time needs one', () => {
-    expect(() => new ContractualPositionFinder().findForDateRange('2023-01-15', '2023-01-16', null as never, [new ContractualPositionFinder().quantity()])).toThrow(/needs a processing time/);
+    expect(() => new ContractualPositionFinder().findForDateRange('2023-01-15', '2023-01-16', null, [new ContractualPositionFinder().quantity()])).toThrow(/needs a processing time/);
   });
 });
 

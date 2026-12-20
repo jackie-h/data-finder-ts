@@ -30,7 +30,7 @@ describe('arithmetic', () => {
 /** Comparing a boolean column with another column, and a date column's difference from a datetime. */
 describe('comparing with another attribute', () => {
   const table = () => new Table('t', [new Column('I', 'INT')]);
-  const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select as never], table(), condition);
+  const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select], table(), condition);
   type Kind = { left: any; right: any; value: unknown };
   const kinds: Record<string, Kind> = {
     int: { left: new IntegerAttribute('I', 'I', 'INT', new Table('t', [])), right: new IntegerAttribute('J', 'J', 'INT', new Table('t', [])), value: 5 },
@@ -101,7 +101,7 @@ describe('concat', () => {
 describe('membership and date comparison of an expression', () => {
   const table = new Table('t', [new Column('D', 'DATE'), new Column('T', 'TIMESTAMP'), new Column('N', 'VARCHAR')]);
   const day = new DateAttribute('D', 'D', 'DATE', new Table('t', []));
-  const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select as never], table, condition);
+  const sql = (select: RelationalOperationElement, condition: RelationalOperationElement) => toSql(null, null, [select], table, condition);
   describe('isIn and isNotIn on an expression', () => {
 
     it('needs at least one value', () => {
@@ -312,7 +312,7 @@ describe('typed arithmetic', () => {
     });
 
     it('a number whose kind is not known gives arithmetic of the kind of the column', () => {
-      const n = Number('3') as number;
+      const n = Number('3');
       const untyped = age.plus(n);
       expect(untyped).toBeInstanceOf(ArithmeticOperation);
       expect(untyped.gt(2)).toBeDefined();

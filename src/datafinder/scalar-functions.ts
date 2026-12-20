@@ -163,7 +163,7 @@ export abstract class StringFunctions {
 
   /** Join text on the end: `f.first().concat(' ', f.last())`. A NULL part makes the whole NULL. */
   concat(...more: ConcatPart[]): ConcatOperation {
-    return concat(this as unknown as ConcatPart, ...more);
+    return concat(this, ...more);
   }
 
   /** Convert every character to uppercase. */
