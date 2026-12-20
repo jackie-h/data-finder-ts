@@ -7,7 +7,6 @@ import { StringAttribute, DoubleAttribute } from '../src/datafinder/typed-attrib
 import { registerRunner, clearRunner } from '../src/datafinder/runner';
 import { ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, WindowFunction, WindowFunctionOperation, Operation } from '../src/model/relational';
 import { CompanyFinder as GraphQLCompanyFinder } from './generated_graphql/companies/CompanyFinder';
-import { constant } from '../src/datafinder';
 import { csvTable, startGraphQLServer } from './csv-graphql-server';
 import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 
@@ -176,33 +175,6 @@ describe('GraphQL strict mode', () => {
       const dated = (date: string) => new StringAttribute('Account Name',
         formatPathSegment('account', false, {}, { asOf: date }) + '.name', 'STRING', new Table('trades', []));
       expect(() => buildFieldsStr([dated('2021-06-01'), dated('2022-06-01')], CONVENTION)).toThrow(/different dates/);
-    });
-  });
-});
-
-/**
- * constant() selects a fixed value next to the columns. Its rows, names, SQL and errors are specced (constant_string_column, constant_number_and_boolean_columns ...),
- * and the specs run on GraphQL too: what is left is the refusal of a GraphQL query of only constants.
- */
-describe('constant columns', () => {
-  describe('against GraphQL', () => {
-    let server: http.Server;
-    let endpoint: GraphQLEndpoint;
-    const runner = new GraphQLConnect();
-
-    beforeAll(async () => {
-      let url: string;
-      ({ server, url } = await startGraphQLServer({
-        companies: csvTable('companies.csv', { id: ['id', 'int'], name: 'name', category: 'category' }),
-      }));
-      endpoint = new GraphQLEndpoint(url, new GraphQLFilterConvention('where', 'order_by', 'limit'));
-      registerRunner(runner);
-    });
-    afterAll(() => { clearRunner(); server.close(); });
-
-    it('refuses a query of only constants', async () => {
-      const f = new GraphQLCompanyFinder(endpoint);
-      await expect(f.findAll([constant(1)]).toRows()).rejects.toThrow('only constants');
     });
   });
 });

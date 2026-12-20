@@ -47,7 +47,7 @@ const diamond = (): Record<string, GraphQLTable> => ({
 });
 
 const orgchart = (): Record<string, GraphQLTable> => {
-  const employees = csvTable('employees.csv', { id: ['id', 'int'], name: 'name' }, { _manager_id: ['manager_id', 'int'] });
+  const employees = csvTable('employees.csv', { id: ['id', 'int'], name: 'name', startDate: 'start_date' }, { _manager_id: ['manager_id', 'int'] });
   employees.nested = { manager: { foreignKey: '_manager_id', versions: employees.rows } };
   return { employees };
 };
@@ -97,7 +97,7 @@ const SCENARIOS: Scenario[] = [
     tables: () => financeTables('finance_accounts_embedded.csv', 'finance_trades_embedded.csv', 'finance_branches_embedded.csv'),
     specs: [[EMBEDDED, ['embedded_trade']]] },
   { id: 'companies', mapping: 'companies', tables: companies('companies.csv'),
-    specs: [[COMPANIES, ['company']]] },
+    specs: [[COMPANIES, ['company', 'companies_constant']]] },
   { id: 'companies_scalar', mapping: 'companies', tables: companies('companies_scalar.csv'),
     specs: [[COMPANIES_SCALAR, ['companies_string_scalar']]] },
   { id: 'null_end', mapping: 'null_end_milestoning', tables: nullEndPrices,
@@ -105,7 +105,7 @@ const SCENARIOS: Scenario[] = [
   { id: 'diamond', mapping: 'diamond', tables: diamond,
     specs: [[DIAMOND, ['diamond']]] },
   { id: 'orgchart', mapping: 'orgchart', tables: orgchart,
-    specs: [[ORGCHART, ['orgchart']]] },
+    specs: [[ORGCHART, ['orgchart', 'orgchart_aggregate', 'orgchart_date']]] },
   { id: 'orgchart_inheritance', mapping: 'orgchart_inheritance', tables: orgchartInheritance,
     specs: [[ORGCHART_INHERITANCE, ['employee_inheritance', 'project']]] },
 ];
