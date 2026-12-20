@@ -36,7 +36,7 @@ export const spaced = n => n.replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][
   .map(w => (ACRONYMS.has(w) ? w.toUpperCase() : w)).join(" ");
 // Mermaid attribute names cannot contain spaces or quotes, so the readable name is written with "_" between words and the
 // page script turns them back into spaces after rendering. Characters Mermaid rejects in an attribute name become "-".
-export const attrName = n => n.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9_\-\[\]()]/g, "-");
+export const attrName = n => n.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9_\-[\]()]/g, "-");
 
 // ---------- config ----------
 // A config file (JSON) says what to show, so the tool itself knows nothing about any particular model. It is also read by

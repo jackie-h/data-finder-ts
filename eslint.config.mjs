@@ -1,9 +1,12 @@
 import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  // generated or not ours: the generated finders and specs, the downloaded specs, and the two apps with their own setup
-  { ignores: ['dist/**', 'coverage/**', '.specs/**', 'tests/generated_*/**', 'tests/.tpch-bih-data/**', 'tests/specs/**', 'query-ui/**', 'er-diagram/**', 'generator/**', 'example/**'] },
+  // generated or not ours: the generated finders and specs, the downloaded specs, the build output and the generator's Python
+  { ignores: ['dist/**', 'coverage/**', '.specs/**', 'tests/generated_*/**', 'tests/.tpch-bih-data/**', 'tests/specs/**', 'generator/**', 'example/**',
+    'query-ui/dist/**', 'query-ui/src/mappings/**', 'er-diagram/out/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -32,5 +35,16 @@ export default tseslint.config(
       '@typescript-eslint/prefer-promise-reject-errors': 'off',
     },
   },
-  { files: ['**/*.mjs', '**/*.js'], ...tseslint.configs.disableTypeChecked },
+  {
+    // the page of query-ui: the rules of hooks
+    files: ['query-ui/src/**/*.{ts,tsx}'],
+    ...reactHooks.configs.flat.recommended,
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    // what is not in the tsconfig of a project is not linted with its types: the scripts, the server and the CLI (Node), and the tests of query-ui
+    files: ['**/*.mjs', '**/*.js', 'query-ui/tests/**', 'query-ui/*.ts'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: globals.node },
+  },
 );

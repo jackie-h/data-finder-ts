@@ -37,7 +37,10 @@ export function ResultsGrid({ columns, rows }: Props) {
       // numbers line up on the right in the cells; every heading stays on the left
       cellClass: numeric ? 'ag-right-aligned-cell' : undefined,
       valueFormatter: p => (numeric && typeof p.value === 'number' ? p.value.toLocaleString(undefined, { maximumFractionDigits: 6 }) : displayValue(p.value)),
-      filterValueGetter: p => (typeof p.data?.[`c${i}`] === 'bigint' ? Number(p.data[`c${i}`]) : p.data?.[`c${i}`]),
+      filterValueGetter: p => {
+        const value = (p.data as Record<string, unknown> | undefined)?.[`c${i}`];
+        return typeof value === 'bigint' ? Number(value) : value;
+      },
     } satisfies ColDef;
   }), [columns, rows]);
 

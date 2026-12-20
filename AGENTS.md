@@ -27,7 +27,8 @@ uv sync                                               # install Python deps (fir
 
 npm test                                              # run all tests
 npm run build                                         # tsc type-check
-npm run lint                                          # eslint (typescript-eslint, type-checked rules) of src/ and the hand-written tests; the generated finders and specs need generating first
+npm run lint                                          # eslint (typescript-eslint, type-checked rules) of src/, the hand-written tests and er-diagram/; the generated finders and specs need generating first
+npm run lint:query-ui                                 # eslint of query-ui/ (with the rules of hooks); needs query-ui's dependencies (npm ci --prefix query-ui) and its generated mappings (npm run generate --prefix query-ui)
 npx vitest run tests/having.test.ts                   # run a single test file
 
 # Regenerate TypeScript finders from all the example mappings of data-finder-specs

@@ -96,7 +96,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests er-diagram",
+    "lint:query-ui": "eslint query-ui",
     "build:lib": "tsup",
     "pretest": "npm run generate:specs",
     "test": "vitest run",
@@ -119,6 +120,8 @@
     "@types/node": "^24.13.2",
     "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "graphql": "^16.14.0",
     "ts-spark-connector": "^3.5.1",
     "tsup": "^8.5.1",

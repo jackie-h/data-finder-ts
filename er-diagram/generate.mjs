@@ -122,8 +122,8 @@ const modelPage = f => modelScope.has(f) ? `model__${nameOf(f)}.html` : "model.h
 // outside `keys` is a stub linking to the full model).
 //   prefix  page names: <prefix>.html, <prefix>__<file>.html, <prefix>__all.html
 function modelViews({ prefix, title, back, extraNav = "", files, keys, rels, scope, flowIntro, allIntro }) {
-  const inView = f => files.filter(x => [...keys].some(k => classes.get(k).file === x));
-  const shown = inView(files);
+  const inView = () => files.filter(x => [...keys].some(k => classes.get(k).file === x));
+  const shown = inView();
   const viewPage = f => `${prefix}__${nameOf(f)}.html`;
   const pageFor = k => keys.has(k) ? viewPage(classes.get(k).file) : modelPage(classes.get(k).file);
   const home = `<a href="index.html">&larr; Home</a>`;
@@ -183,7 +183,7 @@ modelViews({
 // ---------- database diagrams ----------
 const MAX_TABLES = 90;                           // Mermaid copes with about 100 entities a page; leave room for stub boxes
 const typeToken = t => (t || "unknown").replace(/[^A-Za-z0-9]/g, "") || "unknown";   // keep the database type as written in the mapping
-const colToken = n => n.replace(/[^A-Za-z0-9_\-\[\]()]/g, "-");
+const colToken = n => n.replace(/[^A-Za-z0-9_\-[\]()]/g, "-");
 const entityId = t => `${slug(t.schema)}__${slug(t.name)}`;
 let unresolved = 0, totalFks = 0;
 

@@ -49,6 +49,6 @@ export async function runSql(sql: string): Promise<TableResult> {
   const started = performance.now();
   const table = await conn.query(sql);
   const fields = table.schema.fields;
-  const rows = table.toArray().map(record => fields.map(f => arrowValue(record[f.name], String(f.type))));
+  const rows = table.toArray().map(record => fields.map(f => arrowValue((record as Record<string, unknown>)[f.name], String(f.type))));
   return { columns: fields.map(f => f.name), rows, milliseconds: Math.round(performance.now() - started) };
 }

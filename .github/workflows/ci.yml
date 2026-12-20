@@ -163,6 +163,9 @@ jobs:
       - name: Generate the finders and metadata the UI offers
         run: npm run generate --prefix query-ui
 
+      - name: Lint the UI (it needs its finders and the dependencies of both packages)
+        run: npm run lint:query-ui
+
       - name: Type-check and build the UI
         run: npm run build --prefix query-ui
 
