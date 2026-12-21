@@ -1,21 +1,17 @@
 /**
- * The SQL is written in Postgres by default, and for DuckDB or Databricks where they differ. Checked three ways:
- * what each dialect writes, that DuckDB runs what it is given, and (to a file, when asked) a corpus that
- * scripts/validate_dialects.py parses with sqlglot in each dialect.
+ * The SQL is written in Postgres by default, and for DuckDB or Databricks where they differ. Checked two ways:
+ * what each dialect writes, and (to a file, when asked) a corpus that scripts/validate_dialects.py parses with sqlglot in each dialect.
+ * That DuckDB runs the SQL, and where a missing value sorts, are specced (the companies_missing_category specs).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
-import { registerDuckDb } from './duckdb-runner';
-import { loadSuite } from './spec-suites';
-import { CompanyFinder } from './generated_examples/companies/CompanyFinder';
 import { CORPUS, DIALECTS } from './dialect-corpus';
-import { DATABRICKS, DUCKDB, POSTGRES, dialectOf, sortSuffix } from '../src/datafinder/dialect';
+import { DATABRICKS, DUCKDB, POSTGRES, dialectOf } from '../src/datafinder/dialect';
 import { toSql } from '../src/datafinder/sql-generator';
 import { intervalString } from '../src/datafinder/sql-strings';
 import { StringAttribute } from '../src/datafinder/typed-attributes';
-import { Column, DatePart, NoOperation, SortOperation, Table } from '../src/model/relational';
+import { Column, DatePart, NoOperation, Table } from '../src/model/relational';
 
 const name = new StringAttribute('Name', 'name', 'VARCHAR', new Table('t', []));
 const table = new Table('t', [new Column('name', 'VARCHAR', new Table('t', [])), new Column('price', 'DOUBLE', new Table('t', [])), new Column('day', 'DATE', new Table('t', []))]);
@@ -75,36 +71,6 @@ describe('what differs', () => {
     expect(() => POSTGRES.dateDiff(DatePart.QUARTER, 'a', 'b')).toThrow(/not QUARTER/);
   });
 
-});
-
-describe('DuckDB runs what it is given', () => {
-  let instance: DuckDBInstance;
-  let conn: DuckDBConnection;
-  const f = new CompanyFinder();
-
-  beforeAll(async () => {
-    instance = await DuckDBInstance.create(':memory:');
-    conn = await instance.connect();
-    registerDuckDb(conn);
-    await loadSuite(conn, 'companies');
-  });
-  afterAll(() => { conn.disconnectSync(); instance.closeSync(); });
-
-  const run = async (text: string) => (await conn.runAndReadAll(text)).getRows();
-
-  it('the default (Postgres) SQL for a plain query', async () => {
-    const query = f.findAll([f.name(), f.id().times(2).alias('Double')], f.category().eq('Technology')).orderBy(f.id().ascending());
-    expect((await run(query.toSql())).map(r => r[0])).toEqual(['Acme Corp', 'Beta Corp']);
-  });
-
-  it('a missing value is the smallest: first ascending, last descending', async () => {
-    const values = '(VALUES (1), (NULL), (3)) AS v(x)';
-    const ordered = async (sort: SortOperation) => (await run(`SELECT x FROM ${values} ORDER BY x` + sortSuffix(sort))).map(r => r[0]);
-    expect(await ordered(f.id().ascending())).toEqual([null, 1, 3]);
-    expect(await ordered(f.id().descending())).toEqual([3, 1, null]);
-    expect(await ordered(f.id().ascending({ nulls: 'last' }))).toEqual([1, 3, null]);
-    expect(await ordered(f.id().descending({ nulls: 'first' }))).toEqual([null, 3, 1]);
-  });
 });
 
 describe('the corpus', () => {
