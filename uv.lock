@@ -14,7 +14,7 @@ supported-markers = [
 
 [[package]]
 name = "data-finder"
-version = "0.1.26.dev82"
+version = "0.1.26"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
@@ -22,9 +22,9 @@ dependencies = [
     { name = "pandas", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "sqlglot", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e6/87/4d0917f6280d50ed3c11d20a138dfd637ec5cea0b7dd63587f72d3ddacc3/data_finder-0.1.26.dev82.tar.gz", hash = "sha256:e2a210be1b74689f70b2f5340c4892e3c9654db425bc57969862546f7fe5566e", size = 264011, upload-time = "2026-12-20T19:02:59.16Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/70/a5ed8dfd07ebcfe570027e9d1f2453380cd7981e50a1d7886f0ee0768116/data_finder-0.1.26.tar.gz", hash = "sha256:606d94351152d27aa1225aad990471c6b992bff9ac21c460e68b7a1d8bb02765", size = 263840, upload-time = "2026-12-21T15:03:16.523Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/c6/9e02782a6dff73a0911f08fb5aec53199c50b40836990645ff2980ea580a/data_finder-0.1.26.dev82-py3-none-any.whl", hash = "sha256:f1b1cfb139a74a5375cc5ee87bcb79701a796fb6cb926faa067dfa49b402ac17", size = 254752, upload-time = "2026-12-20T19:02:57.385Z" },
+    { url = "https://files.pythonhosted.org/packages/80/f0/c3e684e197bbd346e44f7895516a70db3058dcb9913a813fdc04534915ac/data_finder-0.1.26-py3-none-any.whl", hash = "sha256:58e55a25b2888df200e86ef4ff2b78886cf0ec3f68f4a31c46223c0cec70e38b", size = 254671, upload-time = "2026-12-21T15:03:14.783Z" },
 ]
 
 [package.optional-dependencies]
@@ -34,7 +34,7 @@ markdown = [
 
 [[package]]
 name = "data-finder-ts-generator"
-version = "0.1.8"
+version = "0.1.9"
 source = { editable = "." }
 dependencies = [
     { name = "data-finder", extra = ["markdown"], marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
@@ -49,7 +49,7 @@ spark = [
 
 [package.metadata]
 requires-dist = [
-    { name = "data-finder", extras = ["markdown"], specifier = "==0.1.26.dev82" },
+    { name = "data-finder", extras = ["markdown"], specifier = "==0.1.26" },
     { name = "duckdb", specifier = ">=1.0,<2" },
     { name = "pyspark", marker = "extra == 'spark'", specifier = "==3.5.9" },
     { name = "pytest", specifier = ">=9.0.0" },
