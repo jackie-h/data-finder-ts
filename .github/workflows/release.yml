@@ -161,11 +161,12 @@ jobs:
         run: npm publish --tag dev
         working-directory: query-ui
 
+      # into a folder of its own: dist/ already holds the JavaScript build of the library, which the PyPI action refuses ("Unknown distribution format")
       - name: Build the Python generator
-        run: uv build --package data-finder-ts-generator
+        run: uv build --package data-finder-ts-generator --out-dir dist-python
 
       - name: Publish the Python generator to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist/
+          packages-dir: dist-python/
           skip-existing: true
