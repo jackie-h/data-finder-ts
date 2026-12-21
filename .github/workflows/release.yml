@@ -141,8 +141,8 @@ jobs:
           npm ci
           npm ci --prefix query-ui
 
-      - name: Set the snapshot version (the next patch, as a prerelease with the run number)
-        run: node scripts/snapshot-version.mjs "${{ github.run_number }}"
+      - name: Set the snapshot version (the version in the files, as a prerelease with the run number and the commit)
+        run: node scripts/snapshot-version.mjs "${{ github.run_number }}" "${{ github.event.workflow_run.head_sha }}"
 
       - name: Build the libraries
         run: |
