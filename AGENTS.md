@@ -16,6 +16,10 @@ Guidance for coding agents (Claude Code and others) working in this repository.
 - **Each SQL dialect is in its own file** in `src/datafinder/dialects/`.
 - **Git:** do not rebase pull requests unless asked, and do not force-push; merge the parent branch forward instead. The user merges pull requests, so never merge one. Do not make a version bump or a release unless asked.
 
+## Snapshots
+
+Every green build of `main` publishes a snapshot of the four packages (the library, `query-ui`, `er-diagram` and the Python generator), as the Python `data-finder` does: the `publish-snapshot` job of `release.yml` runs after the `CI` workflow succeeds on `main`, on the commit that was built. `scripts/snapshot-version.mjs <run number>` stamps the version into that checkout (never committed): the next patch of the released version as a prerelease, `0.1.10-dev.<run>` on npm (published with `--tag dev`, so `latest` stays the release) and `0.1.10.dev<run>` on PyPI, and the peer range of `query-ui` on the library is set to the same snapshot. It is in `release.yml` because the trusted publishers of npm and PyPI are tied to that workflow's name. A release still comes from a published GitHub release, whose version is the one in the files.
+
 ## Python project
 
 The Python generator and its dependencies are managed by `uv` via `pyproject.toml` in the repo root. The `data-finder` package (published to PyPI) provides the model classes; the language neutral specs come from `data-finder-specs` (same version as data-finder; data only, an sdist on PyPI that `scripts/specs_source.py` downloads into `.specs/`, ignored): the example models and mappings (`models/`, `mappings/`), the CSV rows (`data/`) and the finder specs of each suite (`<suite>/`: `schema.sql`, `suite.json`, and for each spec a JSON query, a typed CSV result and `.sql` files).
