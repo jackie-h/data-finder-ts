@@ -3,15 +3,23 @@ name: Release
 on:
   release:
     types: [published]
+  # Every green build of main publishes a snapshot (the last job), as the Python data-finder does: X.Y.Z-dev.<run number> on npm, under the `dev` tag.
+  # It is in this file because the trusted publishers of npm and PyPI are tied to the name of this workflow.
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
 
 jobs:
   ci:
     name: CI
+    if: github.event_name == 'release'
     uses: ./.github/workflows/ci.yml
 
   publish-npm:
     name: Publish to npm
     needs: ci
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,6 +45,7 @@ jobs:
   publish-npm-er-diagram:
     name: Publish ER diagram viewer to npm
     needs: ci
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,6 +66,7 @@ jobs:
   publish-npm-query-ui:
     name: Publish query UI to npm
     needs: ci
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,6 +97,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: ci
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       id-token: write  # required for OIDC trusted publishing
@@ -102,3 +113,59 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+
+  # A snapshot of each package from the commit that was built, after the build of main passed. The version is stamped into the checkout and never committed.
+  publish-snapshot:
+    name: Publish snapshots
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # required for OIDC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit that was built, not whatever main has moved on to.
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false  # never use caching in release builds
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix query-ui
+
+      - name: Set the snapshot version (the next patch, as a prerelease with the run number)
+        run: node scripts/snapshot-version.mjs "${{ github.run_number }}"
+
+      - name: Build the libraries
+        run: |
+          npm run build:lib
+          npm run build:lib --prefix query-ui
+
+      # --tag dev: a prerelease is never `latest`, so `npm install data-finder-ts` still gets the release
+      - name: Publish the library
+        run: npm publish --tag dev
+
+      - name: Publish the ER diagram viewer
+        run: npm publish --tag dev
+        working-directory: er-diagram
+
+      - name: Publish the query UI
+        run: npm publish --tag dev
+        working-directory: query-ui
+
+      - name: Build the Python generator
+        run: uv build --package data-finder-ts-generator
+
+      - name: Publish the Python generator to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
