@@ -282,7 +282,9 @@ export function hasKeys(join: JoinOperation): boolean {
   try { join.keys(); return true; } catch { return false; }
 }
 
-export function existsOnlyNodes(expressions: (RelationalOperationElement | undefined)[]): JoinTreeNodeOperation[] {
+/** The steps the expressions read through (a column's, or the node of an exists), and those of them a column is read through. */
+function requiredAndReferenced(expressions: (RelationalOperationElement | undefined)[]):
+  { required: Set<JoinTreeNodeOperation>; referenced: Set<JoinTreeNodeOperation> } {
   const required = new Set<JoinTreeNodeOperation>();
   const referenced = new Set<JoinTreeNodeOperation>();
   const collect: RefVisitor = ref => {
@@ -291,12 +293,62 @@ export function existsOnlyNodes(expressions: (RelationalOperationElement | undef
   };
   const collectNode: NodeVisitor = node => required.add(node);
   for (const expression of expressions) walkRefs(expression, collect, collectNode);
+  return { required, referenced };
+}
+
+export function existsOnlyNodes(expressions: (RelationalOperationElement | undefined)[]): JoinTreeNodeOperation[] {
+  const { required, referenced } = requiredAndReferenced(expressions);
   const ancestors = new Set<JoinTreeNodeOperation>();
   for (const node of required) {
     for (const above of node.ancestors()) ancestors.add(above);
   }
   return [...required].filter(node =>
     node.many && !referenced.has(node) && !ancestors.has(node) && node.join.filter === undefined && hasKeys(node.join));
+}
+
+/**
+ * The step whose query is the existence of `node`, which is `node` itself unless it is reached through tables on the way.
+ *
+ * A path through tables that no class is mapped to has a step with no name for each of them, and the step that reaches the class has one. Asking only
+ * whether the class has a row repeats the parent once for each row of the first table on the way, so the existence is asked of that table, the steps
+ * below it moving into its query, as a join tree that is pruned at an `exists` has its children in the subquery. The steps on the way are left in the
+ * query when something else reads through them, or one has a filter of its own.
+ */
+export function stepThatStandsForThePath(
+  node: JoinTreeNodeOperation,
+  required: ReadonlySet<JoinTreeNodeOperation>,
+  referenced: ReadonlySet<JoinTreeNodeOperation>,
+): JoinTreeNodeOperation {
+  let first = node;
+  for (const above of node.ancestors()) {
+    if (above.join.name !== '' || above.join.filter !== undefined || Object.keys(above.join.filterKwargs).length > 0 || referenced.has(above)) break;
+    if ([...required].some(other => other !== node && [...other.ancestors()].includes(above))) break;
+    first = above;
+  }
+  return first;
+}
+
+/**
+ * `SELECT DISTINCT <the join column of the first table on the way> FROM <that table> <the steps below it> WHERE <the class has a row>`: the query of the
+ * existence of `node` when it is reached through tables on the way. The steps below the first are the root's, as in `filterSubSelect`.
+ */
+export function pathSubSelect(first: JoinTreeNodeOperation, node: JoinTreeNodeOperation, asOf: AsOf): QuerySpecification {
+  const rerooted = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+  const below = (old: JoinTreeNodeOperation): JoinTreeNodeOperation => {
+    let step = rerooted.get(old);
+    if (step === undefined) {
+      step = new JoinTreeNodeOperation(old.join, old.parent === first ? undefined : below(old.parent!), old.many, old.optional, old.businessDate,
+        old.processingDatetime);
+      rerooted.set(old, step);
+    }
+    return step;
+  };
+  const key = first.join.keys()[1];
+  const right = new Column(key.name, key.type, first.join.table, key.primaryKey);   // of the table, not of an alias of it
+  const condition = new IsNotNullOperation(new ColumnWithJoin(node.join.keys()[1], below(node)));   // the values it was given are in the ON of its join
+  const dates = datesForNode(first, asOf.businessDate, asOf.businessDateTo, asOf.processingDatetime, asOf.processingDatetimeTo);
+  return buildQuerySpecification(dates.businessDate, dates.processingDatetime, [new Alias(right, right.name)], first.join.table, condition,
+    [], [], undefined, dates.businessDateTo, true, undefined, undefined, dates.processingDatetimeTo);
 }
 
 /**
@@ -381,7 +433,14 @@ export function deriveJoins(
   // milestoning at the dates the step uses. Distinct on the join column makes it at most one row for a parent, however
   // many rows of the table match. Property values the step was given are conditions of the query, on the table's own columns.
   const subSelects = new Map<JoinTreeNodeOperation, QuerySpecification>();
-  for (const node of existsOnlyNodes([...columns, ...groupBy, ...orderBy, op, having])) {
+  const existsExpressions = [...columns, ...groupBy, ...orderBy, op, having];
+  const { required, referenced } = requiredAndReferenced(existsExpressions);
+  for (const node of existsOnlyNodes(existsExpressions)) {
+    const first = stepThatStandsForThePath(node, required, referenced);
+    if (first !== node) {   // reached through tables on the way: the existence is asked of the first of them
+      subSelects.set(first, pathSubSelect(first, node, asOf));
+      continue;
+    }
     const key = node.join.keys()[1];
     const right = new Column(key.name, key.type, node.join.table, key.primaryKey); // of the table, not of an alias of it
     const dates = datesForNode(node, businessDate, businessDateTo, processingDatetime, processingDatetimeTo);
