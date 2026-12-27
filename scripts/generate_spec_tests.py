@@ -61,14 +61,7 @@ METHOD_NAMES = {
 # Specs for features that are not ported yet, by the pattern their names match. Each is generated whole as a skipped test that says why, so a gap
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
-UNPORTED: list[tuple[str, str]] = [
-    # a join step has a value identity, so equal steps are one join (#474, #475)
-    (r'^(the_same_milestoned_step_written_twice_is_one_join(_when_the_column_is_the_condition)?|the_same_path_of_two_steps_written_twice_is_the_same_joins|'
-     r'the_same_dated_navigation_written_twice_is_one_join|the_second_step_given_another_time_is_another_join|'
-     r'the_second_step_given_its_own_time_written_twice_is_one_join|a_navigation_given_other_arguments_is_another_join|'
-     r'a_sort_of_the_step_the_filter_reads_is_the_same_join)$',
-     'a join step with a value identity is not ported yet (data-finder 0.1.27)'),
-]
+UNPORTED: list[tuple[str, str]] = []
 
 
 def unported_reason(name: str) -> str | None:

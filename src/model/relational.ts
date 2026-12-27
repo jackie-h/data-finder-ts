@@ -1010,6 +1010,59 @@ export class JoinOperation {
   }
 }
 
+const identities = new WeakMap<object, number>();
+let identityCount = 0;
+/** A number for an object that is only equal to itself. */
+function identityOf(value: object): number {
+  const known = identities.get(value);
+  if (known !== undefined) return known;
+  identities.set(value, ++identityCount);
+  return identityCount;
+}
+
+/** A relation as a step says it: by its name, as `sameRelation` says tables and aliases are the same, and any other relation only by itself. */
+export function relationKey(relation: unknown): unknown {
+  return relation instanceof NamedRelation ? ['named', relation.qualifiedName] : ['other', identityOf(relation as object)];
+}
+
+/**
+ * The step that a condition of `own` reads a column through: `own` itself, a step below it by the steps from it down (its own key would be the key of
+ * `own` again), or any other step by its key.
+ */
+function stepInCondition(step: JoinTreeNodeOperation | undefined, own: JoinTreeNodeOperation | undefined): unknown {
+  if (step === undefined) return null;
+  if (step === own) return 'own';
+  if (own !== undefined) {
+    const path: unknown[] = [];
+    for (const above of step.ancestors(true)) {
+      if (above === own) return ['below', path.reverse()];
+      path.push(above.localKey());
+    }
+  }
+  return step.key();
+}
+
+/**
+ * What a condition says, apart from the objects that say it, so that two conditions that say the same have the same key: the same operations over the
+ * same columns of the same relations and the same values. A column read through `own`, the step the condition is of, is "own" whichever copy of the step
+ * it was written on; a column read through another step is read through that step, by its key.
+ */
+export function structureKey(value: unknown, own?: JoinTreeNodeOperation, depth = 0): unknown {
+  if (value instanceof ColumnWithJoin) {
+    return ['column', value.column.name, relationKey(value.column.ownerRelation), stepInCondition(value.parent, own), structureKey(value.embedded, own, depth + 1)];
+  }
+  if (value instanceof Column) return ['column', value.name, value.type, relationKey(value.ownerRelation)];
+  if (value === undefined || value === null) return null;
+  if (value instanceof Date) return ['date', value.getTime()];
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return [typeof value, String(value)];
+  if (value instanceof DateOnly || value instanceof Decimal) return [value.constructor.name, String(value)];
+  if (Array.isArray(value)) return value.map(each => structureKey(each, own, depth + 1));
+  if (value instanceof RelationalOperationElement && depth < 16) {
+    return [value.constructor.name, Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, each]) => [name, structureKey(each, own, depth + 1)])];
+  }
+  return typeof value === 'object' ? ['only itself', identityOf(value)] : null;   // a relation, a query, anything deeper: only itself is equal to itself
+}
+
 export class JoinTreeNodeOperation {
   constructor(
     readonly join: JoinOperation,
@@ -1030,6 +1083,31 @@ export class JoinTreeNodeOperation {
     readonly processingDatetime: Date | null = null,
   ) {}
 
+  /**
+   * What this step is, apart from the objects that make it: the step above and what `localKey` says of this one. Steps with the same key are one step,
+   * as two uses of a property in Legend are one join when the joins have the same name. It is worked out when asked, because a filter is set on the
+   * join of a step after the step is made. `StepMap` and `StepSet` hold steps by it, as JavaScript has no equality of its own to give a class.
+   */
+  key(): string {
+    return JSON.stringify([this.parent === undefined ? null : this.parent.key(), this.localKey()]);
+  }
+
+  /**
+   * What this step is apart from the step above it: the join it makes (its name, kind, relation, condition and filter), the values it was given to
+   * filter by, whether it is to-many or optional, and its dates.
+   */
+  localKey(): unknown {
+    const join = this.join;
+    const values = Object.entries(join.filterKwargs).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, value]) => [name, structureKey(value)]);
+    return [join.name, join.kind, relationKey(join.target), structureKey(join.operation), structureKey(join.filter, this), values, this.many, this.optional,
+      this.businessDate?.getTime() ?? null, this.processingDatetime?.getTime() ?? null];
+  }
+
+  /** Whether `other` is this step or one with the same key. */
+  equals(other: JoinTreeNodeOperation | undefined): boolean {
+    return this === other || (other !== undefined && this.key() === other.key());
+  }
+
   /** The steps this one is reached through, nearest first and ending at the step read from the root: this step first when `includeSelf`. */
   *ancestors(includeSelf = false): Generator<JoinTreeNodeOperation> {
     let step: JoinTreeNodeOperation | undefined = includeSelf ? this : this.parent;
@@ -1037,6 +1115,82 @@ export class JoinTreeNodeOperation {
       yield step;
       step = step.parent;
     }
+  }
+}
+
+/**
+ * A `Map` of what is kept for each step, by the step's key: steps that say the same are one entry, as Python's `JoinTreeNodeOperation` is equal and hashes
+ * by its key. A key that is held is the first step of those that say the same.
+ */
+export class StepMap<V> extends Map<JoinTreeNodeOperation, V> {
+  private _known?: Map<string, JoinTreeNodeOperation>;
+
+  private _canonical(step: JoinTreeNodeOperation, add: boolean): JoinTreeNodeOperation | undefined {
+    const known = (this._known ??= new Map<string, JoinTreeNodeOperation>());
+    const key = step.key();
+    const found = known.get(key);
+    if (found === undefined && add) known.set(key, step);
+    return found ?? (add ? step : undefined);
+  }
+
+  override get(step: JoinTreeNodeOperation): V | undefined {
+    const canonical = this._canonical(step, false);
+    return canonical === undefined ? undefined : super.get(canonical);
+  }
+
+  override has(step: JoinTreeNodeOperation): boolean {
+    const canonical = this._canonical(step, false);
+    return canonical !== undefined && super.has(canonical);
+  }
+
+  override set(step: JoinTreeNodeOperation, value: V): this {
+    return super.set(this._canonical(step, true)!, value);
+  }
+
+  override delete(step: JoinTreeNodeOperation): boolean {
+    const canonical = this._canonical(step, false);
+    if (canonical === undefined) return false;
+    this._known!.delete(canonical.key());
+    return super.delete(canonical);
+  }
+
+  override clear(): void {
+    this._known?.clear();
+    super.clear();
+  }
+}
+
+/** A `Set` of steps by their key: steps that say the same are one. */
+export class StepSet extends Set<JoinTreeNodeOperation> {
+  private _known?: Map<string, JoinTreeNodeOperation>;
+
+  private _canonical(step: JoinTreeNodeOperation, add: boolean): JoinTreeNodeOperation | undefined {
+    const known = (this._known ??= new Map<string, JoinTreeNodeOperation>());
+    const key = step.key();
+    const found = known.get(key);
+    if (found === undefined && add) known.set(key, step);
+    return found ?? (add ? step : undefined);
+  }
+
+  override has(step: JoinTreeNodeOperation): boolean {
+    const canonical = this._canonical(step, false);
+    return canonical !== undefined && super.has(canonical);
+  }
+
+  override add(step: JoinTreeNodeOperation): this {
+    return super.add(this._canonical(step, true)!);
+  }
+
+  override delete(step: JoinTreeNodeOperation): boolean {
+    const canonical = this._canonical(step, false);
+    if (canonical === undefined) return false;
+    this._known!.delete(canonical.key());
+    return super.delete(canonical);
+  }
+
+  override clear(): void {
+    this._known?.clear();
+    super.clear();
   }
 }
 
