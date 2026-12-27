@@ -64,8 +64,6 @@ METHOD_NAMES = {
 UNPORTED: list[tuple[str, str]] = [
     # the existence of a path through a link table is asked from the join tree (#470, #471)
     (r'^an_employee_with_(a_project|no_project)', 'the existence of a path through a link table is not ported yet (data-finder 0.1.27)'),
-    # round() of a floating-point number with no places gives an integer (#473)
-    (r'^round_price_no_decimals$|^round_of_a_value_halfway_rounds_to_the_even_number$', 'round to an integer is not ported yet (data-finder 0.1.27)'),
     # a join step has a value identity, so equal steps are one join (#474, #475)
     (r'^(the_same_milestoned_step_written_twice_is_one_join(_when_the_column_is_the_condition)?|the_same_path_of_two_steps_written_twice_is_the_same_joins|'
      r'the_same_dated_navigation_written_twice_is_one_join|the_second_step_given_another_time_is_another_join|'

@@ -355,7 +355,8 @@ function roundHalfEven(node: ScalarFunctionOperation, d: SqlDialect): string {
   const places = node.secondArg ?? 0;
   const value = operand(node.element, d);
   const kind = (node as { numberKind?: () => string }).numberKind?.();
-  const integer = kind === 'integer', decimal = kind === 'decimal';
+  // a node with a cast is a float rounded to an integer (`round()` of a double), whose input is not an integer
+  const integer = kind === 'integer' && !node.cast, decimal = kind === 'decimal';
   if (integer && places >= 0) return value;   // a whole number has no places after the point to round
   const scale = 10 ** Math.abs(places);
   // a decimal stays a decimal, with decimal literals: some databases read a fraction as a float, and DuckDB divides a decimal to a double
@@ -377,7 +378,10 @@ handle(ScalarFunctionOperation, (node, d) => {
   if (node.func === ScalarFunction.MOD && Number.isInteger(node.secondArg) && node.secondArg !== 0) {
     return euclideanMod(operand(node.element, d), Math.abs(node.secondArg!), d);
   }
-  if (node.func === ScalarFunction.ROUND && node.extraArgs.length === 0) return roundHalfEven(node, d);
+  if (node.func === ScalarFunction.ROUND && node.extraArgs.length === 0) {
+    const rounded = roundHalfEven(node, d);
+    return node.cast ? cast(rounded, node.cast) : rounded;
+  }
   const element = toSqlString(node.element, d);
   if (node.func === ScalarFunction.DAY_NAME) {
     // the name of the day is spelled out, as there is no standard function for it

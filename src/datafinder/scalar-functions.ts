@@ -327,9 +327,17 @@ export abstract class NumericFunctions<R extends NumericFunctionOperation> {
     }
     return doubleFunction(this.functionInput(), ScalarFunction.POWER, label, n);
   }
-  /** Round to `d` decimal places, or to the nearest integer when `d` is omitted. */
-  round(d?: number): R {
-    return this.sameType(ScalarFunction.ROUND, 'Round ' + this.functionLabel(), d);
+  /**
+   * Round to `d` decimal places, a value halfway between two numbers to the even one (`round(2.5)` is 2). With no `d` it rounds to the nearest integer,
+   * and a floating-point number gives an integer, as `Math.round` does and `round(2.5)` does in Python: SQL's `ROUND` gives a floating-point number,
+   * so the result is cast to `BIGINT`.
+   */
+  round(): R extends DoubleFunctionOperation ? IntegerFunctionOperation : R;
+  round(d: number): R;
+  round(d?: number): NumericFunctionOperation {
+    const label = 'Round ' + this.functionLabel();
+    const rounded = this.sameType(ScalarFunction.ROUND, label, d);
+    return d === undefined && rounded instanceof DoubleFunctionOperation ? integerFunction(this.functionInput(), ScalarFunction.ROUND, label, undefined, 'BIGINT') : rounded;
   }
 }
 
