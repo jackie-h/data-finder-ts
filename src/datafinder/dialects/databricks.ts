@@ -89,7 +89,7 @@ export const DATABRICKS: SqlDialect = {
     return `CAST((${epoch(to)} - ${epoch(from)}) / ${seconds} AS BIGINT)`;
   },
   // REGEXP_LIKE searches anywhere in the text
-  regexMatches: (expression, pattern) => `${expression} RLIKE ${pattern}`,
+  regexSearch: (expression, pattern) => `${expression} RLIKE ${pattern}`,
   // Spark orders a SELECT DISTINCT by the names it selects the columns under
   distinctOrderedByName: true,
   // Spark 3.5 has no vector functions: a distance is computed over the arrays (a VECTOR(n) is an ARRAY<FLOAT>)

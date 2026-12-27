@@ -51,7 +51,7 @@ export const DUCKDB: SqlDialect = {
   createMaterializedView: undefined,
   columnName: name => (RESERVED.has(name.toLowerCase()) ? `"${name}"` : name),
   dateDiff: (unit, from, to) => POSTGRES.dateDiff(unit, from, to).replace(/DATE_TRUNC\('(\w+)'/g, (_, part: string) => `DATE_TRUNC('${part.toUpperCase()}'`),
-  regexMatches: (expression, pattern) => `REGEXP_MATCHES(${expression}, ${pattern})`,
+  regexSearch: (expression, pattern) => `REGEXP_MATCHES(${expression}, ${pattern})`,
   // a VECTOR(n) is DuckDB's FLOAT[n], and its ARRAY_* functions give a missing distance for a missing vector, where the LIST_* functions raise an
   // error; they give a float, which is cast to the double the other engines give
   vectorDistance: (metric, column, vector) =>

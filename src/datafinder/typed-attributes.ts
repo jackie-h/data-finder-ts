@@ -94,9 +94,13 @@ export class StringAttribute extends Attribute {
   ne(value: Operand<string>): ComparisonOperation {
     return this.compared(ComparisonOperator.NOT_EQUAL, value, () => new StringConstantOperation((value as string)));
   }
-  /** Filter to rows where this attribute has a match for the regular expression `pattern` anywhere in it. */
-  matches(pattern: string): ComparisonOperation {
-    return new ComparisonOperation(this.cwj(), ComparisonOperator.MATCHES, new StringConstantOperation(pattern));
+  /** Filter to rows where this attribute has a match for the regular expression `pattern` anywhere in it (Python's `re.search`; `matches` is not a name, as it is a search here and a match of the whole text in Java and Pure). */
+  regexSearch(pattern: string): ComparisonOperation {
+    return new ComparisonOperation(this.cwj(), ComparisonOperator.REGEX_SEARCH, new StringConstantOperation(pattern));
+  }
+  /** Filter to rows where the whole text matches the regular expression `pattern`, as Python's `re.fullmatch`: the pattern is held in a group between the start and the end, so `Corp|Ltd` is one of the two. */
+  regexFullmatch(pattern: string): ComparisonOperation {
+    return new ComparisonOperation(this.cwj(), ComparisonOperator.REGEX_SEARCH, new StringConstantOperation(`^(${pattern})$`));
   }
   /** Filter to rows where this attribute contains `value` as a substring. */
   contains(value: string): ComparisonOperation {

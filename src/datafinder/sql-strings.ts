@@ -38,7 +38,7 @@ export const COMPARISON_OPERATOR_STR: Record<ComparisonOperator, string> = {
   [ComparisonOperator.GREATER_THAN_OR_EQUAL_TO]: ' >= ',
   [ComparisonOperator.LIKE]: ' LIKE ',
   [ComparisonOperator.NOT_LIKE]: ' NOT LIKE ',
-  [ComparisonOperator.MATCHES]: ' MATCHES ',   // written by the dialect, see buildFilter
+  [ComparisonOperator.REGEX_SEARCH]: ' REGEX_SEARCH ',   // written by the dialect, see buildFilter
 };
 
 export const AGGREGATE_SQL_NAMES: Partial<Record<AggregateOperator, string>> = {
@@ -272,7 +272,7 @@ handle(InOperation, inString);
 handle(NotInOperation, inString);
 
 handle(ComparisonOperation, (node, d) => {
-  if (node.operator === ComparisonOperator.MATCHES) return d.regexMatches(operand(node.left, d), operand(node.right, d));
+  if (node.operator === ComparisonOperator.REGEX_SEARCH) return d.regexSearch(operand(node.left, d), operand(node.right, d));
   let sql = side(node.left, d) + COMPARISON_OPERATOR_STR[node.operator] + side(node.right, d);
   if ((node.operator === ComparisonOperator.LIKE || node.operator === ComparisonOperator.NOT_LIKE)
     && node.right instanceof StringConstantOperation

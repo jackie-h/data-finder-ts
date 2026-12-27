@@ -10,7 +10,7 @@ export enum ComparisonOperator {
   LIKE = 'LIKE',
   NOT_LIKE = 'NOT_LIKE',
   /** A regular expression searched anywhere in the text. */
-  MATCHES = 'MATCHES',
+  REGEX_SEARCH = 'REGEX_SEARCH',
 }
 
 /** The character that makes the next one literal in a LIKE pattern built from a value (`contains`, `startsWith`, ...). */
@@ -1475,9 +1475,19 @@ export abstract class StringPredicates {
     return new ComparisonOperation(this.comparisonOperand(), ComparisonOperator.LIKE, new StringConstantOperation(pattern));
   }
 
-  /** Filter to rows where this text has a match for the regular expression `pattern` anywhere in it, as `RegExp.test`. */
-  matches(pattern: string): ComparisonOperation {
-    return new ComparisonOperation(this.comparisonOperand(), ComparisonOperator.MATCHES, new StringConstantOperation(pattern));
+  /**
+   * Filter to rows where this text has a match for the regular expression `pattern` anywhere in it, as `RegExp.test`. As in Python the name says it is
+   * a search: `matches` is a search in this library, pandas and DuckDB and a match of the whole text in Java and Pure, so it is not a name here.
+   */
+  regexSearch(pattern: string): ComparisonOperation {
+    return new ComparisonOperation(this.comparisonOperand(), ComparisonOperator.REGEX_SEARCH, new StringConstantOperation(pattern));
+  }
+  /**
+   * Filter to rows where the whole text matches the regular expression `pattern`, as Python's `re.fullmatch`: the pattern is held in a group between
+   * the start and the end of the text, so that `Corp|Ltd` is read as one of the two and not as a start or an end.
+   */
+  regexFullmatch(pattern: string): ComparisonOperation {
+    return new ComparisonOperation(this.comparisonOperand(), ComparisonOperator.REGEX_SEARCH, new StringConstantOperation(`^(${pattern})$`));
   }
   /** Filter to rows where this text contains `value`. */
   contains(value: string): ComparisonOperation { return this._like(`%${escapeLike(value)}%`); }
