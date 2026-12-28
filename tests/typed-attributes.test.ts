@@ -400,6 +400,12 @@ describe('typed comparisons', () => {
       expect(name.toUpperCase().eq('X')).toBeDefined();
       expect(name.length().gt(3)).toBeDefined();
       expect(price.round(2).lte(age.abs())).toBeDefined();
+      // round with no places: a double gives an integer, as Math.round does (specced: round_price_no_decimals); with places, or of another type, it is its own type
+      expect(price.round()).toBeInstanceOf(IntegerFunctionOperation);
+      expect(price.round().lte(age)).toBeDefined();   // compiles only as an integer: a double is not compared with an integer attribute
+      expect(price.round(2)).toBeInstanceOf(DoubleFunctionOperation);
+      expect(cost.round()).toBeInstanceOf(DecimalFunctionOperation);
+      expect(age.round()).toBeInstanceOf(IntegerFunctionOperation);
       expect(born.orElse('2000-01-01').lt(born)).toBeDefined();
     });
 
