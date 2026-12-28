@@ -595,7 +595,9 @@ export class QueryPlanner {
   private _condition(op: RelationalOperationElement): RelationalOperationElement {
     if (op instanceof NoOperation) return op;
     if (op instanceof ExistsOperation || op instanceof NotExistsOperation) {
-      const reference = this._columnReference(new ColumnWithJoin(op.node.join.keys()[1], op.node));
+      // a path through tables that is only asked the existence of is the query of its first table, which holds the rest of the path
+      const step = [...op.node.ancestors(true)].find(above => this._subSelects.has(above)) ?? op.node;
+      const reference = this._columnReference(new ColumnWithJoin(step.join.keys()[1], step));
       return op instanceof ExistsOperation ? new IsNotNullOperation(reference) : new IsNullOperation(reference);
     }
     if (op instanceof RelationExistsOperation) {
