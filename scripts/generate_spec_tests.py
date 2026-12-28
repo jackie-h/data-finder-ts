@@ -62,9 +62,6 @@ METHOD_NAMES = {
 # shows in the test report. A feature's port deletes its line. They are in the order the Python project added them (data-finder after 0.1.23),
 # which is the order to port them in.
 UNPORTED: list[tuple[str, str]] = [
-    # data-finder 0.1.27: matches is regex_search, and regex_fullmatch is new (#468)
-    (r'full_match|regular_expression|^matches_a_regular|^text_constant_contains_and_matches$|^a_pattern_of_the_upper_case_of_a_name_does_not_match_a_missing_name$|^not_over_a_pattern_does_not_match_a_missing_name$|^Q(13|16)$',
-     'regex_search and regex_fullmatch are not ported yet (data-finder 0.1.27, matches is regex_search)'),
     # the existence of a path through a link table is asked from the join tree (#470, #471)
     (r'^an_employee_with_(a_project|no_project)', 'the existence of a path through a link table is not ported yet (data-finder 0.1.27)'),
     # round() of a floating-point number with no places gives an integer (#473)

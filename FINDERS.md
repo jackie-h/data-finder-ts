@@ -426,7 +426,7 @@ a date difference and a moved date compare with the comparisons of a column (`eq
 `f.validFrom().year().isIn([2019, 2020])`, `f.validFrom().diffDays(date).gte(31)`, `f.validFrom().addDays(1).gt(date)`.
 
 `.not()` negates a condition, `f.name().startsWith('Acme').not()` (a negation of a negation is the condition itself), and
-`.matches(pattern)` is a regular expression searched anywhere in the text: `f.name().matches('^(Acme|Beta) .*p$')`. It is
+`.regexSearch(pattern)` is a regular expression searched anywhere in the text (Python's `re.search`): `f.name().regexSearch('^(Acme|Beta) .*p$')`; `.regexFullmatch(pattern)` matches the whole text (`re.fullmatch`), so `f.name().regexFullmatch('Acme|Beta')` is one of the two and not a start or an end. They are
 `REGEXP_MATCHES` in DuckDB, `~` in Postgres and `RLIKE` in Databricks; `contains`, `startsWith` and `endsWith` match their
 text literally. The GraphQL runner cannot push a negation or a regular expression and throws `GraphQLPushdownError`.
 

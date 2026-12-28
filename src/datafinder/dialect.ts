@@ -107,7 +107,7 @@ export interface SqlDialect {
   dateDiff(unit: DatePart, from: string, to: string): string;
 
   /** Whether `expression` has a match for the regular expression `pattern` anywhere in it; both are SQL expressions. */
-  regexMatches(expression: string, pattern: string): string;
+  regexSearch(expression: string, pattern: string): string;
 
   /** The distance (or the inner product) between the vector column `column` and `vector`, which is written as a literal. */
   vectorDistance(metric: ScalarFunction, column: string, vector: VectorValue): string;

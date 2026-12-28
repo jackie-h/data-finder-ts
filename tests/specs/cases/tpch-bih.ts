@@ -37,7 +37,7 @@ export function _order_priority_checking(lines: any, p: any) {
 
 export function _parts_supplier_relationship(ps: any, p: any) {
   const [part, supplier] = [ps.part(), ps.supplier()];
-  return ps.findAll(p.APP_TIME, p.SYS_TIME, [part.brand().alias('p_brand'), part.type().alias('p_type'), part.size().alias('p_size'), supplier.supplierKey().countDistinct().alias('supplier_cnt')], part.brand().ne('Brand#45').and(part.type().startsWith('MEDIUM POLISHED').not()).and(part.size().isIn([49, 14, 23, 45, 19, 3, 36, 9])).and(supplier.comment().matches('Customer.*Complaints').not())).groupBy(part.brand(), part.type(), part.size()).orderBy(supplier.supplierKey().countDistinct().descending(), part.brand().ascending(), part.type().ascending(), part.size().ascending());
+  return ps.findAll(p.APP_TIME, p.SYS_TIME, [part.brand().alias('p_brand'), part.type().alias('p_type'), part.size().alias('p_size'), supplier.supplierKey().countDistinct().alias('supplier_cnt')], part.brand().ne('Brand#45').and(part.type().startsWith('MEDIUM POLISHED').not()).and(part.size().isIn([49, 14, 23, 45, 19, 3, 36, 9])).and(supplier.comment().regexSearch('Customer.*Complaints').not())).groupBy(part.brand(), part.type(), part.size()).orderBy(supplier.supplierKey().countDistinct().descending(), part.brand().ascending(), part.type().ascending(), part.size().ascending());
 }
 
 export function _important_stock(ps: any, p: any) {
@@ -66,7 +66,7 @@ export function _product_type_profit(lines: any, supplies: any, p: any) {
 
 export function _customer_distribution(q: any, p: any) {
   let customers = q.customer.findAll(p.APP_TIME, p.SYS_TIME, [q.customer.customerKey().alias('c_custkey')]);
-  let orders = q.order.findAll(p.APP_TIME, p.SYS_TIME, [q.order.customer().customerKey().alias('o_custkey'), q.order.orderKey().alias('o_orderkey')], q.order.comment().matches('special.*requests').not());
+  let orders = q.order.findAll(p.APP_TIME, p.SYS_TIME, [q.order.customer().customerKey().alias('o_custkey'), q.order.orderKey().alias('o_orderkey')], q.order.comment().regexSearch('special.*requests').not());
   let per_customer = customers.join(orders, (c: any, o: any) => c.c_custkey.eq(o.o_custkey), 'left').groupBy((r: any) => r.c_custkey).aggregate({ c_count: (r: any) => r.o_orderkey.count() });
   let distribution = per_customer.groupBy((r: any) => r.c_count).aggregate({ custdist: (r: any) => r.c_custkey.count() });
   return distribution.orderBy(distribution.column('custdist').descending(), distribution.column('c_count').descending());

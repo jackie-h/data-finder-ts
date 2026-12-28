@@ -64,7 +64,7 @@ export const POSTGRES: SqlDialect = {
     const part = unit.toUpperCase();
     return `CAST(EXTRACT(EPOCH FROM (DATE_TRUNC('${part}', CAST(${to} AS TIMESTAMP)) - DATE_TRUNC('${part}', CAST(${from} AS TIMESTAMP)))) / ${seconds} AS BIGINT)`;
   },
-  regexMatches: (expression, pattern) => `${expression} ~ ${pattern}`,
+  regexSearch: (expression, pattern) => `${expression} ~ ${pattern}`,
   // pgvector's functions of that name
   vectorDistance: (metric, column, vector) => `${PGVECTOR_FUNCTIONS[metric]}(${column}, ${pgvectorLiteral(vector)})`,
   stringAgg: (expression, separator, orderBy) =>
