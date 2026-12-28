@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { IntegerAttribute } from '../src/datafinder/typed-attributes';
-import { Column, JoinOperation, JoinKind, NoOperation, Table, TableAlias, QuerySpecification, Decimal, Interval, ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, IsNullOperation, MilestoningScheme, Schema, UnionOperation, queryOf, schemaOf, tablesReadBy } from '../src/model/relational';
+import { Column, JoinOperation, JoinKind, NoOperation, Table, TableAlias, QuerySpecification, Decimal, Interval, ComparisonOperation, ComparisonOperator, LogicalOperation, LogicalOperator, IsNullOperation, MilestoningScheme, Schema, UnionOperation, queryOf, schemaOf, tablesReadBy, JoinTreeNodeOperation, StepMap, StepSet, ColumnWithJoin, StringConstantOperation } from '../src/model/relational';
 import { _QUERY_FIRM_X_PEOPLE, _QUERY_POSITION_VIEW, _QUERY_RATE_QUERY, _QUERY_UNIT_QUERY } from './generated_examples/sql_queries/SQLQueriesMappingQueries';
 import { _QUERY_CUSTOMER_SETS } from './generated_examples/sql_query_sets/SQLQuerySetsMappingQueries';
 
@@ -228,5 +228,68 @@ describe('query relations', () => {
       expect(_QUERY_RATE_QUERY.milestoningColumns).toBeDefined();
       expect(_QUERY_UNIT_QUERY.milestoningScheme).toBeUndefined();
     });
+  });
+});
+
+/**
+ * A join step has a value identity: steps that say the same are one wherever they are collected (`StepMap` and `StepSet` hold them by `key()`). The
+ * SQL that follows from it (one join for a navigation written twice, another for other dates) is specced: finance `branch` and `milestoned_union_order`.
+ */
+describe('a join step', () => {
+  const firms = new Table('firms', [new Column('id', 'INT'), new Column('name', 'VARCHAR')]);
+  const people = new Table('people', [new Column('id', 'INT'), new Column('firm_id', 'INT')]);
+  const join = () => JoinOperation.onKeys('firm', firms, people.columns[1], firms.columns[0], JoinKind.LEFT);
+  const step = (options: { many?: boolean; businessDate?: Date; parent?: JoinTreeNodeOperation } = {}) =>
+    new JoinTreeNodeOperation(join(), options.parent, options.many ?? false, true, options.businessDate ?? null, null);
+
+  it('is equal to a step made again from the same join and dates, though not the same object', () => {
+    const first = step();
+    const again = step();
+    expect(again).not.toBe(first);
+    expect(again.key()).toBe(first.key());
+    expect(again.equals(first)).toBe(true);
+  });
+
+  it('is another step for other dates, a to-many flag or another step above', () => {
+    const first = step();
+    expect(step({ businessDate: new Date('2024-01-01') }).equals(first)).toBe(false);
+    expect(step({ businessDate: new Date('2024-01-01') }).equals(step({ businessDate: new Date('2024-01-01') }))).toBe(true);
+    expect(step({ many: true }).equals(first)).toBe(false);
+    expect(step({ parent: step() }).equals(first)).toBe(false);
+    expect(step({ parent: step() }).equals(step({ parent: step() }))).toBe(true);
+  });
+
+  it('has the filter that was set on its join after it was made in its key', () => {
+    const first = step();
+    const filtered = step();
+    const before = filtered.key();
+    filtered.join.filter = new ComparisonOperation(new ColumnWithJoin(firms.columns[1], filtered), ComparisonOperator.EQUAL, new StringConstantOperation('Acme'));
+    expect(filtered.key()).not.toBe(before);
+    expect(filtered.equals(first)).toBe(false);
+    // the same condition written on another copy of the step, which reads its own step, is the same step
+    const copy = step();
+    copy.join.filter = new ComparisonOperation(new ColumnWithJoin(firms.columns[1], copy), ComparisonOperator.EQUAL, new StringConstantOperation('Acme'));
+    expect(copy.equals(filtered)).toBe(true);
+    copy.join.filter = new ComparisonOperation(new ColumnWithJoin(firms.columns[1], copy), ComparisonOperator.EQUAL, new StringConstantOperation('Beta'));
+    expect(copy.equals(filtered)).toBe(false);
+  });
+
+  it('is one entry of a StepMap and a StepSet with the steps that say the same', () => {
+    const map = new StepMap<string>();
+    const first = step();
+    map.set(first, 'first');
+    expect(map.get(step())).toBe('first');
+    expect(map.has(step())).toBe(true);
+    map.set(step(), 'again');
+    expect(map.size).toBe(1);
+    expect([...map.keys()]).toEqual([first]);
+    expect(map.has(step({ many: true }))).toBe(false);
+    expect(map.delete(step())).toBe(true);
+    expect(map.size).toBe(0);
+
+    const set = new StepSet();
+    set.add(first).add(step()).add(step({ many: true }));
+    expect(set.size).toBe(2);
+    expect(set.has(step())).toBe(true);
   });
 });

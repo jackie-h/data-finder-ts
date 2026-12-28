@@ -5,7 +5,7 @@
  * sub-selects, and the stages of distinct, sort, limit and offset. It writes no SQL: `sql-generator` turns the query into the string.
  */
 import { Attribute, Comparand } from './attribute';
-import { pyList, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias, QueryExpression, UnionOperation, storesOf } from '../model/relational';
+import { pyList, RelationalOperationElement, Operation, NoOperation, ConstantOperation, StringConstantOperation, IntegerConstantOperation, DoubleConstantOperation, DateConstantOperation, DateTimeConstantOperation, BooleanConstantOperation, Decimal, DecimalConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinOperation, JoinTreeNodeOperation, SortOperation, CountAllOperation, UnaryOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, RelationExistsOperation, JoinKind, BinaryOperation, CaseOperation, ConcatOperation, DateTruncOperation, CurrentDateOperation, CurrentTimestampOperation, ArithmeticOperation, IntervalOperation, IntervalConstantOperation, Relation, TableAlias, QueryExpression, UnionOperation, storesOf, StepMap, StepSet } from '../model/relational';
 import { BusinessDateAndProcessingTemporalColumns, BusinessDateRangeColumns, type ProcessingRangeColumns, MilestoningColumns, SingleBusinessDateColumn, SingleProcessingDatetimeColumn, AsOf, hasProcessingRange, milestoningColumnsOf } from '../model/milestoning';
 import { View, ViewDefinitionError } from '../model/view';
 import { DateAttribute, DateTimeAttribute } from './typed-attributes';
@@ -261,7 +261,7 @@ export function buildJoinFilterFromProperties(
  * nodes an expression refers to directly.
  */
 export function withAncestors(nodes: Iterable<JoinTreeNodeOperation>): JoinTreeNodeOperation[] {
-  const ordered = new Set<JoinTreeNodeOperation>();
+  const ordered = new StepSet();
   for (const node of nodes) {
     for (const step of [...node.ancestors(true)].reverse()) ordered.add(step);
   }
@@ -285,8 +285,8 @@ export function hasKeys(join: JoinOperation): boolean {
 /** The steps the expressions read through (a column's, or the node of an exists), and those of them a column is read through. */
 function requiredAndReferenced(expressions: (RelationalOperationElement | undefined)[]):
   { required: Set<JoinTreeNodeOperation>; referenced: Set<JoinTreeNodeOperation> } {
-  const required = new Set<JoinTreeNodeOperation>();
-  const referenced = new Set<JoinTreeNodeOperation>();
+  const required = new StepSet();
+  const referenced = new StepSet();
   const collect: RefVisitor = ref => {
     const parent = ref instanceof Attribute ? ref.parent() : ref.parent;
     if (parent !== undefined) { required.add(parent); referenced.add(parent); }
@@ -298,7 +298,7 @@ function requiredAndReferenced(expressions: (RelationalOperationElement | undefi
 
 export function existsOnlyNodes(expressions: (RelationalOperationElement | undefined)[]): JoinTreeNodeOperation[] {
   const { required, referenced } = requiredAndReferenced(expressions);
-  const ancestors = new Set<JoinTreeNodeOperation>();
+  const ancestors = new StepSet();
   for (const node of required) {
     for (const above of node.ancestors()) ancestors.add(above);
   }
@@ -333,7 +333,7 @@ export function stepThatStandsForThePath(
  * existence of `node` when it is reached through tables on the way. The steps below the first are the root's, as in `filterSubSelect`.
  */
 export function pathSubSelect(first: JoinTreeNodeOperation, node: JoinTreeNodeOperation, asOf: AsOf): QuerySpecification {
-  const rerooted = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+  const rerooted = new StepMap<JoinTreeNodeOperation>();
   const below = (old: JoinTreeNodeOperation): JoinTreeNodeOperation => {
     let step = rerooted.get(old);
     if (step === undefined) {
@@ -378,7 +378,7 @@ export function datesForNode(
 
 /** The joins the expressions read through, each node once. */
 export function requiredJoinNodes(expressions: (RelationalOperationElement | undefined)[]): Set<JoinTreeNodeOperation> {
-  const requiredJoins = new Set<JoinTreeNodeOperation>();
+  const requiredJoins = new StepSet();
   const collect: RefVisitor = ref => {
     const parent = ref instanceof Attribute ? ref.parent() : ref.parent;
     if (parent !== undefined) requiredJoins.add(parent);
@@ -397,7 +397,7 @@ export function joinFiltersOf(
   nodes: Iterable<JoinTreeNodeOperation>,
   milestoning: (node: JoinTreeNodeOperation) => Operation | null,
 ): Map<JoinTreeNodeOperation, Operation> {
-  const joinFilters = new Map<JoinTreeNodeOperation, Operation>();
+  const joinFilters = new StepMap<Operation>();
   for (const node of withAncestors(nodes)) {
     const combined = andAll([
       Object.keys(node.join.filterKwargs).length > 0
@@ -432,7 +432,7 @@ export function deriveJoins(
   // for each step only asked the existence of: `SELECT DISTINCT <join column> FROM <its table>`, with the table's
   // milestoning at the dates the step uses. Distinct on the join column makes it at most one row for a parent, however
   // many rows of the table match. Property values the step was given are conditions of the query, on the table's own columns.
-  const subSelects = new Map<JoinTreeNodeOperation, QuerySpecification>();
+  const subSelects = new StepMap<QuerySpecification>();
   const existsExpressions = [...columns, ...groupBy, ...orderBy, op, having];
   const { required, referenced } = requiredAndReferenced(existsExpressions);
   for (const node of existsOnlyNodes(existsExpressions)) {
@@ -492,7 +492,7 @@ export function filterSubSelect(
   asOf: AsOf,
 ): QuerySpecification {
   const table = node.join.table;
-  const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+  const steps = new StepMap<JoinTreeNodeOperation>();
   /** The column of the table itself, as the query that reads the table names it. */
   const own = (column: Column): Column => new Column(column.name, column.type, table, column.primaryKey, column.nullable, column.description);
   const stepOf = (old: JoinTreeNodeOperation): JoinTreeNodeOperation => {

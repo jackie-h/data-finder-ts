@@ -4,7 +4,7 @@
  * `sql-strings` writes that query.
  */
 import { Attribute } from './attribute';
-import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, BooleanConstantOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias } from '../model/relational';
+import { JoinOperation, RelationalOperationElement, Operation, NoOperation, ConstantOperation, LogicalOperation, LogicalOperator, ComparisonOperation, ComparisonOperator, IsNullOperation, IsNotNullOperation, InOperation, NotInOperation, NotOperation, AggregateOperation, AggregateOperator, ScalarFunctionOperation, DateExtractOperation, DateArithmeticOperation, DateDiffOperation, WindowFunction, WindowFunctionOperation, WindowSpecification, Column, ColumnWithJoin, Table, JoinTreeNodeOperation, SortOperation, CountAllOperation, Alias, ExistsOperation, NotExistsOperation, QuerySpecification, OrderedQuerySpecification, QueryExpression, RelationExistsOperation, UnionOperation, BooleanConstantOperation, CaseOperation, ConcatOperation, DateTruncOperation, ArithmeticOperation, IntervalOperation, containsAggregate, containsAggregateOrWindow, Relation, NamedRelation, TableAlias, StepMap, StepSet } from '../model/relational';
 import { milestoningColumnsOf } from '../model/milestoning';
 import { POSTGRES } from './dialect';
 import { andAll, TableAliasColumn, isCondition, embeddedOf, findColumn, walkRefs, askedWithDates, mapOperation, reachesToMany, unaliased } from './sql-query-builder';
@@ -26,6 +26,11 @@ class CorrelatedStep {
  */
 type JoinKey = JoinTreeNodeOperation | ProjectionJoin | CorrelatedStep;
 
+/** A key to hold in a `Map` or `Set` by what it says: steps with the same key are one step, and the others are only themselves. */
+function held(key: JoinKey | string): unknown {
+  return key instanceof JoinTreeNodeOperation ? 'step ' + key.key() : key;
+}
+
 export class QueryPlanner {
   constructor(firstAlias: number = 0) {
     this._tableAliasIncr = firstAlias;
@@ -38,13 +43,13 @@ export class QueryPlanner {
   query?: OrderedQuerySpecification;
   private _tableAliasIncr: number;
   private _tableAliasesByTable = new Map<unknown, TableAlias>();
-  private _addedJoinIds = new Set<JoinKey>();
-  private _splitNodes = new Set<JoinTreeNodeOperation>();   // nodes joined once for the WHERE and once for everything else
-  private _projectionKeys = new Map<JoinTreeNodeOperation, ProjectionJoin>();
+  private _addedJoinIds = new Set<unknown>();
+  private _splitNodes = new StepSet();   // nodes joined once for the WHERE and once for everything else
+  private _projectionKeys = new StepMap<ProjectionJoin>();
   private _readingWhere = false;
-  private _correlated = new Map<JoinTreeNodeOperation, CorrelatedStep>();   // a step -> its key, while an aggregate of it is written as a subquery
+  private _correlated = new StepMap<CorrelatedStep>();   // a step -> its key, while an aggregate of it is written as a subquery
   private _rootTable?: Relation;
-  private _elidableNodes = new Set<JoinTreeNodeOperation>();
+  private _elidableNodes = new StepSet();
   private _joinFilters: ReadonlyMap<JoinTreeNodeOperation, Operation> = new Map();
   private _subSelects: ReadonlyMap<JoinTreeNodeOperation, QuerySpecification> = new Map();
   private _queryJoinTargets = new Set<TableAlias>();
@@ -66,7 +71,8 @@ export class QueryPlanner {
       this._join.push(new JoinOperation(join.name, target, this._condition(join.operation), join.kind));
     }
     const asked = askedWithDates(query);
-    this._splitNodes = new Set(this._splitMilestonedJoins(query, asked));
+    this._splitNodes = new StepSet();
+    for (const node of this._splitMilestonedJoins(query, asked)) this._splitNodes.add(node);
     this._readingWhere = true;   // the joins of the WHERE come first, as the query's filter is read before its columns
     try {
       for (const node of this._splitNodes) this._addJoin(node);
@@ -77,7 +83,7 @@ export class QueryPlanner {
     try {
       where = this._condition(this._guarded(asked));
     } finally { this._readingWhere = false; }
-    const groupByJoins = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+    const groupByJoins = new StepMap<JoinTreeNodeOperation>();
     for (const expr of query.groupBy) {
       this._collectRequiredJoins(expr, groupByJoins);
     }
@@ -87,7 +93,7 @@ export class QueryPlanner {
     const groupBy = this._groupByFor(query);
     let having: Operation | undefined;
     if (query.having !== undefined) {
-      const havingJoins = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+      const havingJoins = new StepMap<JoinTreeNodeOperation>();
       this._collectRequiredJoins(query.having, havingJoins);
       for (const node of havingJoins.values()) this._addJoin(node);
       // HAVING filters the grouped result, which Legend does not guard: it is a filter on projected columns
@@ -176,8 +182,8 @@ export class QueryPlanner {
    * a node is elidable when every reference to it has an embedded alternate. A reference without one
    * (e.g. a milestoning column) keeps the join for every reference to that node.
    */
-  private _computeElidableNodes(query: QuerySpecification): Set<JoinTreeNodeOperation> {
-    const refsByNode = new Map<JoinTreeNodeOperation, (Attribute | ColumnWithJoin)[]>();
+  private _computeElidableNodes(query: QuerySpecification): StepSet {
+    const refsByNode = new StepMap<(Attribute | ColumnWithJoin)[]>();
     const record = (ref: Attribute | ColumnWithJoin) => {
       const parent = ref instanceof Attribute ? ref.parent() : ref.parent;
       if (parent === undefined) return;
@@ -189,7 +195,7 @@ export class QueryPlanner {
     for (const sort of query instanceof OrderedQuerySpecification ? query.orderBy : []) walkRefs(sort, record);
     walkRefs(askedWithDates(query), record);
 
-    const elidable = new Set<JoinTreeNodeOperation>();
+    const elidable = new StepSet();
     for (const [node, refs] of refsByNode) {
       if (refs.every(ref => embeddedOf(ref) !== undefined)) elidable.add(node);
     }
@@ -338,7 +344,7 @@ export class QueryPlanner {
   }
 
   private processSelect(cols: (Attribute | RelationalOperationElement)[]): void {
-    const requiredJoins = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+    const requiredJoins = new StepMap<JoinTreeNodeOperation>();
 
     // each column is read before any join is added, so the table a column is read from is named before the tables
     // the join to it passes through
@@ -491,7 +497,7 @@ export class QueryPlanner {
    */
   private _splitMilestonedJoins(query: QuerySpecification, asked: RelationalOperationElement): JoinTreeNodeOperation[] {
     const nodesOf = (...expressions: (RelationalOperationElement | undefined)[]): Set<JoinTreeNodeOperation> => {
-      const nodes = new Set<JoinTreeNodeOperation>();
+      const nodes = new StepSet();
       for (const expression of expressions) {
         walkRefs(expression, ref => { const parent = ref instanceof Attribute ? ref.parent() : ref.parent; if (parent !== undefined) nodes.add(parent); });
       }
@@ -502,7 +508,7 @@ export class QueryPlanner {
     const ordered = query instanceof OrderedQuerySpecification ? query : undefined;
     const read = nodesOf(...query.columns, ...query.groupBy, ...(ordered?.orderBy ?? []).map(sort => sort.column), query.having);
     const isMilestonedStep = (node: JoinTreeNodeOperation): boolean => milestoningColumnsOf(node.join.table) !== undefined;
-    const split = new Set<JoinTreeNodeOperation>();
+    const split = new StepSet();
     for (const node of inWhere) {
       if (!read.has(node) || this._elidableNodes.has(node) || node.many || !isMilestonedStep(node)) continue;
       if ([...node.ancestors()].some(isMilestonedStep)) split.add(node);
@@ -524,9 +530,9 @@ export class QueryPlanner {
 
   private _addJoin(node: JoinTreeNodeOperation): void {
     const key = this._joinTargetKey(node);
-    if (this._addedJoinIds.has(key)) return;
+    if (this._addedJoinIds.has(held(key))) return;
     if (node.parent !== undefined) this._addJoin(node.parent);
-    this._addedJoinIds.add(key);
+    this._addedJoinIds.add(held(key));
 
     const join = node.join;
     if (node.parent === undefined) {
@@ -631,7 +637,7 @@ export class QueryPlanner {
       // an expression compared in a filter, or a conditional that is the filter, needs its columns' joins, then is written as in a select list
       // (an aggregate of a to-many step is a subquery: a WHERE cannot hold one, and a join would repeat the row)
       if (this._readingWhere) op = this._correlateAggregates(op);
-      const required = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+      const required = new StepMap<JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, required);
       for (const node of required.values()) this._addJoin(node);
       return this._rewriteOperation(op);
@@ -645,7 +651,7 @@ export class QueryPlanner {
    */
   private _correlateAggregates(op: RelationalOperationElement): RelationalOperationElement {
     if (op instanceof AggregateOperation && op.window === undefined) {
-      const steps = new Map<JoinTreeNodeOperation, JoinTreeNodeOperation>();
+      const steps = new StepMap<JoinTreeNodeOperation>();
       this._collectRequiredJoins(op, steps);
       if ([...steps.values()].some(step => step.many)) return this._correlatedSubquery(op, [...steps.values()]);   // a query of one column is the value of the aggregate
       return op;
@@ -666,7 +672,7 @@ export class QueryPlanner {
    * in the query.
    */
   private _correlatedSubquery(aggregate: AggregateOperation, reached: JoinTreeNodeOperation[]): QuerySpecification {
-    const steps = new Set<JoinTreeNodeOperation>();
+    const steps = new StepSet();
     for (const reachedNode of reached) {
       for (const node of reachedNode.ancestors(true)) steps.add(node);
     }
@@ -679,7 +685,8 @@ export class QueryPlanner {
     const depth = (node: JoinTreeNodeOperation): number => [...node.ancestors()].length;
     const ordered = [...steps].sort((a, b) => depth(a) - depth(b));
     const outer = this._correlated;
-    this._correlated = new Map([...outer, ...ordered.map(node => [node, new CorrelatedStep(node)] as const)]);
+    this._correlated = new StepMap<CorrelatedStep>();
+    for (const [node, key] of [...outer, ...ordered.map(node => [node, new CorrelatedStep(node)] as const)]) this._correlated.set(node, key);
     let value: RelationalOperationElement, first: TableAlias, conditions: Operation | null;
     const joins: JoinOperation[] = [];
     try {
@@ -708,7 +715,7 @@ export class QueryPlanner {
   /** The alias a relation is read under: one per join node, and one per table (by its qualified name) outside a join. */
   private _tableAliasForTable(table: Relation, key?: JoinKey): TableAlias {
     if (!(table instanceof NamedRelation)) throw new TypeError('A relation read by name needs a name: ' + table.constructor.name);
-    const cacheKey = key ?? table.qualifiedName;
+    const cacheKey = held(key ?? table.qualifiedName);
     if (this._tableAliasesByTable.has(cacheKey)) {
       return this._tableAliasesByTable.get(cacheKey)!;
     }
